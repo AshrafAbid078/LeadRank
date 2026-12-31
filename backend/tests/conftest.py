@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from uuid import uuid4
 
 import httpx
@@ -67,8 +67,8 @@ def auth_app(tmp_path):
         pytest.fail("Test PostgreSQL is unavailable: " + type(exc).__name__)
     parsed = urlsplit(url)
     query = dict(parse_qsl(parsed.query))
-    query["options"] = "-csearch_path=" + namespace
-    isolated = urlunsplit(parsed._replace(query=urlencode(query)))
+    query["options"] = "-csearch_path=" + namespace + " -cTimeZone=UTC"
+    isolated = urlunsplit(parsed._replace(query=urlencode(query, quote_via=quote)))
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
     config.attributes["database_url"] = isolated
     try:

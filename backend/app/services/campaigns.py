@@ -1,10 +1,11 @@
 import base64
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
+from fastapi.encoders import jsonable_encoder
 from psycopg import Connection
 
 from app.api.dependencies import connection
@@ -39,7 +40,12 @@ def summary(row: Row) -> Row:
         "Archived": ["duplicate", "delete"],
     }.get(row["state"], ["duplicate"])
     result["demo"] = False
-    return result
+    # Encode once before both the first response and the JSONB replay receipt.
+    # Response-model serialization otherwise turns live UTC datetimes into Z,
+    # while stored strings retain +00:00.
+    return jsonable_encoder(
+        result, custom_encoder={datetime: lambda value: value.astimezone(UTC).isoformat()}
+    )
 
 
 def revision_matches(row: Row, expected: int) -> None:

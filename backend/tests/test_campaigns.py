@@ -1,8 +1,31 @@
+from datetime import UTC, date, datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
 from campaign_helpers import SETTINGS, command, create, validated
 from psycopg import connect
+
+from app.services.campaigns import summary
+
+
+@pytest.mark.parametrize("offset_hours", [0, 6])
+def test_campaign_response_timestamps_have_one_utc_representation(offset_hours):
+    instant = datetime(2027, 1, 1, tzinfo=UTC).astimezone(timezone(timedelta(hours=offset_hours)))
+    result = summary(
+        {
+            **SETTINGS,
+            "start_date": date(2030, 1, 1),
+            "state": "Scored",
+            "reserved_minor": 0,
+            "spent_minor": 0,
+            "created_at": instant,
+            "updated_at": instant,
+            "scored_at": instant,
+        }
+    )
+    for field in ("created_at", "updated_at", "scored_at"):
+        assert result[field] == "2027-01-01T00:00:00+00:00"
+    assert result["start_date"] == "2030-01-01"
 
 
 def test_defaults_settings_copy_archive_and_delete(campaign_browser, auth_app):
