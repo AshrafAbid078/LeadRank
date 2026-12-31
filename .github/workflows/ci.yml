@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [backend, ml, shared]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.13.9"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "**/uv.lock"
+      - run: uv sync --locked
+      - if: matrix.project == 'backend'
+        name: Prepare authentication integration database
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql
+          sudo service postgresql start
+          sudo -u postgres psql -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE leadrank_ci LOGIN PASSWORD 'leadrank_ci'" \
+            -c "CREATE DATABASE leadrank_ci OWNER leadrank_ci"
+          echo "DATABASE_URL=postgresql://leadrank_ci:leadrank_ci@127.0.0.1:5432/leadrank_ci" >> "$GITHUB_ENV"
+      - if: matrix.project == 'backend'
+        run: |
+          uv run --locked ruff check ..
+          uv run --locked ruff format --check ..
+          uv run --locked python -m mypy
+      - run: uv run --locked python -m pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://leadrank_ci:leadrank_ci@127.0.0.1:5432/leadrank_ci
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.19.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: "0.13.9"
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Prepare isolated PostgreSQL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql
+          sudo service postgresql start
+          sudo -u postgres psql -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE leadrank_ci LOGIN PASSWORD 'leadrank_ci'" \
+            -c "CREATE DATABASE leadrank_ci OWNER leadrank_ci"
+      - name: Prepare test API
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run --locked python -m alembic upgrade head
+      - run: npm install --global npm@12.0.2
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm exec -- playwright install --with-deps chromium
+      - run: npm run test:e2e

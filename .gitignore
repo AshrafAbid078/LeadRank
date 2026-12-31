@@ -1,0 +1,43 @@
+# Environment files and local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python environments and build output
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Node, Next.js and browser test output
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+playwright-report/
+test-results/
+npm-debug.log*
+
+# Local datasets and artifacts
+/.local/
+/data/**
+!/data/*/
+!/data/*/.gitkeep
+/artifacts/**
+!/artifacts/*/
+!/artifacts/*/.gitkeep
+
+# Editor and OS output
+.DS_Store
+Thumbs.db

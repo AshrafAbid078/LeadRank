@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "source": {
+    "url": "https://archive.ics.uci.edu/static/public/222/bank+marketing.zip",
+    "doi": "10.24432/C5K306",
+    "attribution": "Moro, S., Rita, P., & Cortez, P. (2014). Bank Marketing. UCI Machine Learning Repository.",
+    "license": "CC BY 4.0",
+    "archive_sha256": "e0bf5f5de5b846e2f18e9d90606637267d46dfa260e0f17bb12e605db5efbeb4",
+    "inner_archive": "bank-additional.zip",
+    "member": "bank-additional/bank-additional-full.csv",
+    "encoding": "ascii",
+    "rows": 41188,
+    "member_bytes": 5834924,
+    "member_sha256": "74adfc578bf77a7ff4bb1ba4a9f8709d9e3c6907342959c2c8416847e0afb4d8",
+    "parser": "Python csv, strict ASCII, semicolon"
+  },
+  "split": {
+    "training_end_percent": 60,
+    "calibration_end_percent": 70,
+    "validation_end_percent": 85
+  },
+  "partitions": {
+    "training": {
+      "rows": 24712,
+      "first_ordinal": 1,
+      "last_ordinal": 24712,
+      "sha256": "f6fe5b9ffabb2161ab03e0199637cf0907fae5f3edc19d479e1f43a9ac05aa5c"
+    },
+    "calibration": {
+      "rows": 4119,
+      "first_ordinal": 24713,
+      "last_ordinal": 28831,
+      "sha256": "b4e0db9302734b1fe03e7c1f7a1b61e2f717d18e283f8242b60663102dca2225"
+    },
+    "validation": {
+      "rows": 6178,
+      "first_ordinal": 28832,
+      "last_ordinal": 35009,
+      "sha256": "b5a04c620c22bd0774af01e30bab6c412bfe8f404a99fdbc2087cee1bc856f58"
+    },
+    "final_test": {
+      "rows": 6179,
+      "first_ordinal": 35010,
+      "last_ordinal": 41188,
+      "sha256": "c15ca2cf380caea8c83040e5e136c4e0452e5e21b0a550ad47f3a20b8a973439"
+    }
+  }
+}

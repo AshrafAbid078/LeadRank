@@ -1,0 +1,688 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+
+import CampaignForm from "@/components/campaign-form";
+import { api, mutate, session } from "@/lib/api";
+import {
+  campaignFromWire,
+  diagnosticFromWire,
+  money,
+  rankingFromWire,
+} from "@/lib/adapters";
+import type {
+  Campaign,
+  CampaignWire,
+  Diagnostic,
+  DiagnosticWire,
+  Page,
+  Ranking,
+  RankingWire,
+} from "@/lib/adapters";
+
+type View = "overview" | "upload" | "ranking" | "settings";
+
+export default function CampaignWorkspace({
+  id,
+  view = "overview",
+}: {
+  id: string;
+  view?: View;
+}) {
+  const router = useRouter();
+  const commandKeys = useRef(new Map<string, string>());
+  const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [message, setMessage] = useState("Loading campaign…");
+  const [pending, setPending] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
+  const [errorCursor, setErrorCursor] = useState<string | null>(null);
+  const [ranking, setRanking] = useState<Ranking[]>([]);
+  const [rankCursor, setRankCursor] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const path = "/campaigns/" + id;
+
+  async function refresh() {
+    const current = await session();
+    if (current.role === "anonymous") {
+      window.location.replace("/sign-in");
+      return;
+    }
+    const row = await api<CampaignWire>(path);
+    setCampaign(campaignFromWire(row));
+    setAcknowledged(false);
+    setMessage("");
+  }
+  useEffect(() => {
+    async function load() {
+      try {
+        const current = await session();
+        if (current.role === "anonymous") {
+          window.location.replace("/sign-in");
+          return;
+        }
+        const row = await api<CampaignWire>("/campaigns/" + id);
+        setCampaign(campaignFromWire(row));
+        setMessage("");
+      } catch (error) {
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Could not load this campaign.",
+        );
+      }
+    }
+    void load();
+  }, [id]);
+
+  useEffect(() => {
+    if (view !== "ranking" || campaign?.state !== "Scored") return;
+    api<Page<RankingWire>>("/campaigns/" + id + "/ranking")
+      .then((page) => {
+        setRanking(page.items.map(rankingFromWire));
+        setRankCursor(page.next_cursor);
+      })
+      .catch((error) =>
+        setMessage(
+          error instanceof Error ? error.message : "Could not load ranking.",
+        ),
+      );
+  }, [id, campaign?.revision, campaign?.state, view]);
+
+  async function act(operation: string, body: unknown, method = "POST") {
+    if (!campaign) return;
+    setPending(true);
+    setMessage(
+      operation === "/score"
+        ? "Scoring eligible leads. Please keep this page open…"
+        : "",
+    );
+    try {
+      const identity = JSON.stringify([
+        operation,
+        method,
+        body,
+        campaign.revision,
+      ]);
+      const key = commandKeys.current.get(identity) ?? crypto.randomUUID();
+      commandKeys.current.set(identity, key);
+      const result = await mutate<CampaignWire>(
+        path + operation,
+        body,
+        method,
+        campaign.revision,
+        key,
+      );
+      commandKeys.current.delete(identity);
+      if (operation === "/duplicate") {
+        router.push("/campaigns/" + result.id);
+        return;
+      }
+      if (method === "DELETE") {
+        router.push("/campaigns");
+        return;
+      }
+      await refresh();
+    } catch (error) {
+      setMessage(
+        (error instanceof Error ? error.message : "The operation failed.") +
+          " Refresh to check the latest state before retrying.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!campaign) return;
+    const form = new FormData(event.currentTarget);
+    setPending(true);
+    setMessage("Validating CSV…");
+    setDiagnostics([]);
+    setAcknowledged(false);
+    try {
+      const result = await mutate<CampaignWire>(
+        path + "/imports",
+        form,
+        "POST",
+        campaign.revision,
+      );
+      setCampaign(campaignFromWire(result));
+      setMessage("Preview ready. Review exclusions before accepting.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Upload failed.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function loadErrors(cursor?: string) {
+    if (!campaign?.importPreview?.id) return;
+    try {
+      const page = await api<Page<DiagnosticWire>>(
+        path +
+          "/imports/" +
+          campaign.importPreview.id +
+          "/errors" +
+          (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+      );
+      const rows = page.items.map(diagnosticFromWire);
+      setDiagnostics((old) => (cursor ? [...old, ...rows] : rows));
+      setErrorCursor(page.next_cursor);
+      if (!page.items.length) setMessage("No row errors were found.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Could not load diagnostics.",
+      );
+    }
+  }
+
+  async function loadRanking(cursor?: string) {
+    try {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set("customer_id", query.trim());
+      if (cursor) params.set("cursor", cursor);
+      const page = await api<Page<RankingWire>>(
+        path + "/ranking?" + params.toString(),
+      );
+      setRanking((old) =>
+        cursor
+          ? [...old, ...page.items.map(rankingFromWire)]
+          : page.items.map(rankingFromWire),
+      );
+      setRankCursor(page.next_cursor);
+      setMessage(page.items.length ? "" : "No matching customer ID.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Could not load ranking.",
+      );
+    }
+  }
+
+  if (!campaign)
+    return (
+      <main>
+        <h1>Campaign</h1>
+        <p role="status">{message}</p>
+        <Link href="/campaigns">Back to campaigns</Link>
+      </main>
+    );
+  const preview = campaign.importPreview;
+
+  return (
+    <main>
+      <Link href="/campaigns" className="back-link">
+        All campaigns
+      </Link>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">
+            {campaign.demo ? "Synthetic demo" : "Campaign"} · Revision{" "}
+            {campaign.revision}
+          </p>
+          <h1>{campaign.name}</h1>
+        </div>
+        <span className="badge">{campaign.state}</span>
+      </div>
+      <nav aria-label="Campaign" className="tabs">
+        <Link
+          href={path}
+          aria-current={view === "overview" ? "page" : undefined}
+        >
+          Overview
+        </Link>
+        {!campaign.demo && (
+          <Link
+            href={path + "/settings"}
+            aria-current={view === "settings" ? "page" : undefined}
+          >
+            Settings
+          </Link>
+        )}
+        {!campaign.demo && (
+          <Link
+            href={path + "/upload"}
+            aria-current={view === "upload" ? "page" : undefined}
+          >
+            Upload
+          </Link>
+        )}
+        <Link
+          href={path + "/ranking"}
+          aria-current={view === "ranking" ? "page" : undefined}
+        >
+          Ranking
+        </Link>
+      </nav>
+      <p role="status" className="status-message">
+        {message}
+      </p>
+      <button
+        type="button"
+        className="secondary"
+        disabled={pending}
+        onClick={() =>
+          void refresh().catch((error) => setMessage(String(error.message)))
+        }
+      >
+        Refresh campaign
+      </button>
+      {campaign.demo && (
+        <p className="notice">
+          Synthetic sample workspace. Changes are disabled. Scores illustrate
+          the current model and do not measure performance on real customers.
+        </p>
+      )}
+
+      {view === "overview" && (
+        <>
+          <div className="campaign-grid summary-grid">
+            <section className="panel">
+              <h2>Campaign budget</h2>
+              <p className="stat">{money(campaign.budgetMinor)}</p>
+              <p className="muted">BDT · Scenario estimate</p>
+              <p>Remaining {money(campaign.remainingMinor)}</p>
+              <p>
+                Reserved {money(campaign.reservedMinor)} · Spent{" "}
+                {money(campaign.spentMinor)}
+              </p>
+            </section>
+            <section className="panel">
+              <h2>Calling settings</h2>
+              <p>{campaign.dailyCapacity} calls per day</p>
+              <p>
+                {money(campaign.costPerCallMinor)} per call · Scenario estimate
+              </p>
+              <p>
+                {campaign.startDate} to {campaign.endDateExclusive} (exclusive)
+              </p>
+              <p>{campaign.timeZone}</p>
+            </section>
+          </div>
+          <section className="panel">
+            <h2>Prepare the ranking</h2>
+            {campaign.state === "Draft" && (
+              <p>
+                Review settings, download the sample, then upload anonymous lead
+                records.
+              </p>
+            )}
+            {campaign.state === "Validated" && (
+              <>
+                <p>
+                  The reviewed import is accepted. Score the eligible leads with
+                  the available frozen model.
+                </p>
+                {!campaign.demo && (
+                  <button
+                    className="primary"
+                    disabled={pending}
+                    onClick={() => void act("/score", {})}
+                  >
+                    Score leads
+                  </button>
+                )}
+              </>
+            )}
+            {campaign.state === "Scored" && (
+              <p>
+                Ranking is ready.{" "}
+                <Link href={path + "/ranking"}>View ranked leads</Link>.
+                Activation and daily planning follow in P7.
+              </p>
+            )}
+            {campaign.state === "Archived" && (
+              <p>
+                This archived campaign is read-only. You can duplicate settings
+                into a new Draft.
+              </p>
+            )}
+            {preview && (
+              <p>
+                {preview.counts.eligible} eligible of {preview.counts.total}{" "}
+                uploaded records.
+              </p>
+            )}
+            {campaign.modelVersion && (
+              <p className="muted">
+                Model {campaign.modelVersion}. Propensity is not causal impact.
+                Probabilities can underpredict when customer populations change.
+              </p>
+            )}
+            <div className="toolbar">
+              <a
+                className="secondary"
+                href="/api/v1/samples/leads.csv"
+                download
+              >
+                Download sample CSV
+              </a>
+              {campaign.allowedActions.includes("upload") && (
+                <Link className="primary" href={path + "/upload"}>
+                  Upload CSV
+                </Link>
+              )}
+            </div>
+          </section>
+          {!campaign.demo && (
+            <section className="panel">
+              <h2>Campaign actions</h2>
+              <div className="toolbar">
+                <button
+                  className="secondary"
+                  disabled={pending}
+                  onClick={() => void act("/duplicate", {})}
+                >
+                  Duplicate settings
+                </button>
+                {campaign.allowedActions.includes("return_to_draft") && (
+                  <button
+                    className="secondary"
+                    disabled={pending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Discard the ranking and accepted import, then return to Draft?",
+                        )
+                      )
+                        void act("/transitions", { target: "Draft" });
+                    }}
+                  >
+                    Return to Draft
+                  </button>
+                )}
+                {campaign.allowedActions.includes("archive") && (
+                  <button
+                    className="secondary"
+                    disabled={pending}
+                    onClick={() =>
+                      void act("/transitions", { target: "Archived" })
+                    }
+                  >
+                    Archive campaign
+                  </button>
+                )}
+              </div>
+              <details>
+                <summary>Delete campaign</summary>
+                <p>
+                  This permanently removes the campaign, imported leads and
+                  ranking from the live database.
+                </p>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void act("", { confirmation: "DELETE" }, "DELETE");
+                  }}
+                  className="delete-form"
+                >
+                  <label>
+                    Type DELETE to confirm
+                    <input required pattern="DELETE" autoComplete="off" />
+                  </label>
+                  <button className="danger" disabled={pending}>
+                    Delete campaign permanently
+                  </button>
+                </form>
+              </details>
+            </section>
+          )}
+        </>
+      )}
+
+      {view === "settings" &&
+        (campaign.state === "Draft" && !campaign.demo ? (
+          <CampaignForm key={campaign.revision} initial={campaign} />
+        ) : (
+          <p className="notice">
+            Settings are editable only in Draft. Return to Draft from Overview
+            before changing them.
+          </p>
+        ))}
+
+      {view === "upload" && (
+        <>
+          <section className="panel">
+            <h2>Upload anonymous leads</h2>
+            <p>
+              UTF-8 CSV, up to 10,000,000 file bytes and 50,000 data records.
+              Use the current sample columns.
+            </p>
+            <p className="muted">
+              Use opaque IDs. Never upload names, phone numbers or addresses.
+              Automated checks cannot guarantee anonymity. Extra columns are
+              discarded.
+            </p>
+            <a href="/api/v1/samples/leads.csv" download>
+              Download sample CSV
+            </a>
+            {campaign.state === "Draft" && !campaign.demo ? (
+              <form onSubmit={upload} className="upload-form">
+                <label>
+                  Customer CSV
+                  <input
+                    type="file"
+                    name="file"
+                    accept=".csv,text/csv"
+                    required
+                  />
+                </label>
+                <button className="primary" disabled={pending}>
+                  {pending ? "Validating…" : "Preview CSV"}
+                </button>
+              </form>
+            ) : (
+              <p className="notice">
+                Return to Draft before uploading a replacement file.
+              </p>
+            )}
+          </section>
+          {preview && (
+            <section className="panel">
+              <h2>Import preview</h2>
+              <div className="count-grid">
+                {Object.entries(preview.counts).map(([name, count]) => (
+                  <div key={name}>
+                    <strong>{count}</strong>
+                    <span>{name}</span>
+                  </div>
+                ))}
+              </div>
+              {preview.warnings?.map((warning) => (
+                <p className="notice" key={warning}>
+                  {warning}
+                </p>
+              ))}
+              {preview.expiresAt && (
+                <p className="muted">
+                  Preview expires at {preview.expiresAt}. Accepted imports
+                  remain with the campaign.
+                </p>
+              )}
+              <p>
+                All duplicate occurrences are excluded. Each record is counted
+                once, using duplicate, invalid, then restricted precedence.
+              </p>
+              {preview.id && (
+                <button className="secondary" onClick={() => void loadErrors()}>
+                  View row diagnostics
+                </button>
+              )}
+              {diagnostics.length > 0 && (
+                <div
+                  className="table-scroll"
+                  role="region"
+                  aria-label="Row diagnostics"
+                  tabIndex={0}
+                >
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Record</th>
+                        <th>Column</th>
+                        <th>Reason</th>
+                        <th>Correction</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {diagnostics.map((error) => (
+                        <tr key={error.id}>
+                          <td>{error.recordNumber}</td>
+                          <td>{error.columnName}</td>
+                          <td>{error.code}</td>
+                          <td>{error.hint}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {errorCursor && (
+                <button
+                  className="secondary"
+                  onClick={() => void loadErrors(errorCursor)}
+                >
+                  More diagnostics
+                </button>
+              )}
+              {!preview.accepted &&
+                campaign.state === "Draft" &&
+                preview.id && (
+                  <div className="accept-preview">
+                    <label className="checkbox">
+                      <input
+                        type="checkbox"
+                        checked={acknowledged}
+                        onChange={(event) =>
+                          setAcknowledged(event.target.checked)
+                        }
+                      />{" "}
+                      I reviewed the counts and exclusions.
+                    </label>
+                    <button
+                      className="primary"
+                      disabled={
+                        pending ||
+                        !acknowledged ||
+                        preview.counts.eligible === 0
+                      }
+                      onClick={() =>
+                        void act("/imports/" + preview.id + "/accept", {
+                          counts: preview.counts,
+                        })
+                      }
+                    >
+                      Accept eligible leads
+                    </button>
+                  </div>
+                )}
+              {preview.accepted && (
+                <p>
+                  Import accepted. <Link href={path}>Continue to scoring</Link>.
+                </p>
+              )}
+              {preview.counts.eligible === 0 && (
+                <p className="notice">
+                  No eligible leads. Correct the file and upload it again.
+                </p>
+              )}
+            </section>
+          )}
+        </>
+      )}
+
+      {view === "ranking" &&
+        (campaign.state === "Scored" ? (
+          <section className="panel">
+            <div className="page-heading">
+              <h2>Ranked leads</h2>
+              {!campaign.demo && (
+                <a
+                  href={"/api/v1" + path + "/exports/ranking.csv"}
+                  className="primary"
+                  download
+                >
+                  Download ranked CSV
+                </a>
+              )}
+            </div>
+            <p>
+              Ordered by raw model score, then case-sensitive anonymous ID.
+              Displayed probability ties do not change rank.
+            </p>
+            <p className="muted">
+              Propensity is not causal impact. Probability estimates may
+              underpredict. Model {campaign.modelVersion}.
+            </p>
+            <form
+              className="toolbar"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void loadRanking();
+              }}
+            >
+              <label>
+                Exact customer ID
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  maxLength={64}
+                />
+              </label>
+              <button className="secondary">Search ranking</button>
+            </form>
+            <div
+              className="table-scroll"
+              role="region"
+              aria-label="Lead ranking"
+              tabIndex={0}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>Customer ID</th>
+                    <th>Raw score</th>
+                    <th>Probability</th>
+                    <th>Model</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ranking.map((row) => (
+                    <tr key={row.leadId}>
+                      <td>{row.rank}</td>
+                      <td>{row.customerId}</td>
+                      <td>{row.rawScore.toFixed(6)}</td>
+                      <td>
+                        {new Intl.NumberFormat("en", {
+                          style: "percent",
+                          maximumFractionDigits: 2,
+                        }).format(row.probability)}
+                      </td>
+                      <td>{row.modelVersion}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {rankCursor && (
+              <button
+                className="secondary"
+                onClick={() => void loadRanking(rankCursor)}
+              >
+                Load more ranked leads
+              </button>
+            )}
+          </section>
+        ) : (
+          <p className="notice">
+            Accept an import and score it to see a ranking.
+          </p>
+        ))}
+    </main>
+  );
+}

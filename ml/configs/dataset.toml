@@ -1,0 +1,15 @@
+[source]
+url = "https://archive.ics.uci.edu/static/public/222/bank+marketing.zip"
+doi = "10.24432/C5K306"
+attribution = "Moro, S., Rita, P., & Cortez, P. (2014). Bank Marketing. UCI Machine Learning Repository."
+license = "CC BY 4.0"
+archive_sha256 = "e0bf5f5de5b846e2f18e9d90606637267d46dfa260e0f17bb12e605db5efbeb4"
+inner_archive = "bank-additional.zip"
+member = "bank-additional/bank-additional-full.csv"
+encoding = "ascii"
+rows = 41188
+
+[split]
+training_end_percent = 60
+calibration_end_percent = 70
+validation_end_percent = 85
