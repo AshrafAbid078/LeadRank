@@ -9,6 +9,7 @@ class Settings(BaseSettings):
 
     database_url: SecretStr | None = None
     model_directory: Path | None = None
+    require_model: bool = False
     app_origin: str = "http://127.0.0.1:3000"
     cookie_secure: bool = True
     session_hours: int = 8

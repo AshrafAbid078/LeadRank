@@ -16,7 +16,13 @@ test("the home page reaches PostgreSQL through the same-origin API", async ({
   const response = await request.get("/api/v1/ready");
   expect(response.status()).toBe(200);
   expect(response.headers()["cache-control"]).toBe("no-store");
-  expect(await response.json()).toEqual({ status: "ready", database: "ok" });
+  expect(await response.json()).toEqual({
+    status: "ready",
+    database: "ok",
+    schema: "0006_release",
+    model: "synthetic-e2e-v1",
+    release: "0.1.0-rc.1",
+  });
   expect((await request.get("/api/v1/openapi.json")).status()).toBe(404);
 });
 
@@ -34,6 +40,22 @@ test("the home page shows API and database failures and can retry", async ({
     "API is reachable. PostgreSQL is unavailable.",
   );
 
+  await page.unroute("**/api/v1/ready");
+  await page.route("**/api/v1/ready", (route) =>
+    route.fulfill({
+      status: 503,
+      json: {
+        status: "not_ready",
+        database: "ok",
+        schema: "incompatible",
+        model: "unavailable",
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByRole("status")).toHaveText(
+    "API is reachable. The application is not ready. Try again after setup.",
+  );
   await page.unroute("**/api/v1/ready");
   await page.route("**/api/v1/ready", (route) => route.abort());
   await page.getByRole("button", { name: "Check again" }).click();

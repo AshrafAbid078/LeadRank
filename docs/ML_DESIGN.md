@@ -105,8 +105,8 @@ Proposed for §9 and P9. Recompute feature and score aggregates on scoring. Reco
 | Category drift | Eligible leads vs training vocabulary | Compare shares on a shared domain including unknown, unseen and missing buckets | Distinguish an allowed unknown from an unseen category |
 | Prediction drift | Raw scores vs same-version validation scores | Use fixed validation bins and report tail shares | Changes in mix can move ranks without implying a defect |
 | Missingness and unknowns | All parsed rows before exclusions vs training | Per-column count divided by rows examined. Retain aggregates only | Report rejection counts so validation does not hide poor input |
-| Outcome coverage | Distinct ever-listed customers | Distinct customers with current final labels / distinct listed customers | A release has no final label. Repeated attempts add no customers |
-| Observed conversion | Current final labels only | Subscribed / (Subscribed + Not subscribed) | Always show counts and coverage beside the rate |
+| Outcome coverage | Distinct ever-listed customers | Use the [reporting population definition](BUSINESS_RULES.md#reporting-populations-and-snapshots) | A release has no final label. Repeated attempts add no customers |
+| Observed conversion | Current final labels only | Use the [effective-outcome rate definition](BUSINESS_RULES.md#reporting-populations-and-snapshots) | Always show counts and coverage beside the rate |
 
 Use total variation distance for aligned bins, half the sum of absolute share differences. Range is zero to one. Missing baseline, mismatched version, empty population or zero denominator yields unavailable with reason. Never silently substitute the latest reference. Use current effective revisions, excluding superseded outcomes.
 
@@ -115,6 +115,14 @@ Use total variation distance for aligned bins, half the sum of absolute share di
 **Synthetic reconciliation.** Ten distinct customers appear in 14 assignments. Two subscribe, three decline and five lack final labels. Coverage is 5/10 = 50%. Conversion is 2/5 = 40%. Four extra assignments change neither denominator.
 
 Investigate parsing and model version first, then mix and publication timing. Compare coverage and explain selection bias before interpreting outcome movements. Document cause, affected cohorts, action and follow-up. Never trigger automatic training or promote a model in response to an alert.
+
+### P9 reference extension
+
+The P4 `references.json` records boundaries and categorical counts but lacks numeric and validation-score bin counts. P9 adds `monitoring-reference-v1.json` and a separate `monitoring-manifest.json`; the frozen model, original manifest and final evaluation remain unchanged. `ml/scripts/build_monitoring_extension.py` verifies the frozen development split and original reference digest, reads training/validation inputs only from the development partitions, and scores validation inputs with the portable frozen model. It performs no fitting and opens no final-test labels. The extension records model/version, source partition digests, complete bin counts and a reference digest. It also packages the existing published data-quality and experiment documents by digest, without creating new experiment results.
+
+Numeric boundaries are sorted and unique. Bins use bisect-right: below the first edge, successive half-open intervals and an upper-tail bin starting at the last edge. Missing numeric values and pdays=999 never-contacted values have separate buckets. Categorical comparisons align the schema vocabulary plus explicit missing/unseen buckets; allowed `unknown` remains distinct. Training is the feature/quality reference and validation is the raw-score reference. Keep exact counts and denominators beside shares and TV distance.
+
+Pre-exclusion missing, unknown and unseen counts are recorded while parsing every structurally valid CSV data row, including duplicate, invalid and restricted rows. Old imports have nullable quality metadata and must show unavailable rather than reconstructing omitted raw rows. Monitoring snapshots publish with rankings and can be generated from an existing live ranking on first report access. A changed digest or model after a measured snapshot returns unavailable; it does not silently substitute a newer reference. Thresholds remain the unvalidated review prompts above, without automated training or promotion. Outcome aggregation follows the owner's D08 choice and [reporting contract](BUSINESS_RULES.md#reporting-populations-and-snapshots).
 
 ## Evidence by phase
 

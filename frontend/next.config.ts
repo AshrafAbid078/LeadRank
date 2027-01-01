@@ -14,6 +14,18 @@ if (
 }
 
 const nextConfig: NextConfig = {
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [
       "/api/v1/health",
@@ -29,7 +41,32 @@ const nextConfig: NextConfig = {
       "/api/v1/campaigns/:id/imports/:preview/accept",
       "/api/v1/campaigns/:id/score",
       "/api/v1/campaigns/:id/ranking",
+      "/api/v1/campaigns/:id/leads/:lead",
+      "/api/v1/campaigns/:id/leads/:lead/explanation",
+      "/api/v1/campaigns/:id/simulate",
+      "/api/v1/campaigns/:id/estimates",
+      "/api/v1/campaigns/:id/scenarios",
+      "/api/v1/scenarios",
+      "/api/v1/scenarios/:scenario",
+      "/api/v1/dashboard",
+      "/api/v1/models",
+      "/api/v1/models/:version/documents/:kind",
+      "/api/v1/campaigns/:id/monitoring",
+      "/api/v1/campaigns/:id/reports",
+      "/api/v1/campaigns/:id/reports/:report",
+      "/api/v1/campaigns/:id/exports/report.csv",
+      "/api/v1/campaigns/:id/exports/report.pdf",
       "/api/v1/campaigns/:id/exports/ranking.csv",
+      "/api/v1/campaigns/:id/daily-lists",
+      "/api/v1/campaigns/:id/daily-lists/:day",
+      "/api/v1/campaigns/:id/attempts/:attempt/outcome",
+      "/api/v1/campaigns/:id/attempts/:attempt/history",
+      "/api/v1/campaigns/:id/ledger",
+      "/api/v1/campaigns/:id/exports/daily.csv",
+      "/api/v1/campaigns/:id/outcomes/template.csv",
+      "/api/v1/campaigns/:id/outcomes/import",
+      "/api/v1/campaigns/:id/outcomes/imports/:batch",
+      "/api/v1/campaigns/:id/outcomes/imports/:batch/process",
       ...[
         "session",
         "signup",

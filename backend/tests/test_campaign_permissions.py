@@ -88,5 +88,5 @@ def test_missing_csrf_and_stale_mutations(campaign_browser):
         command(
             browser, "/campaigns/" + row["id"] + "/transitions", {"target": "Active"}, revision=0
         ).status_code
-        == 422
+        == 409
     )

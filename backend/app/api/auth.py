@@ -1,4 +1,3 @@
-from datetime import timedelta
 from typing import Any
 
 import httpx
@@ -28,7 +27,7 @@ def throttle(request: Request, operation: str, limit: int) -> None:
 
 @router.get("/auth/session")
 def session_status(request: Request, response: Response) -> dict[str, Any]:
-    throttle(request, "session", 60)
+    throttle(request, "session_ip", 600)
     if request.headers.get("sec-fetch-site") == "cross-site":
         raise HTTPException(403, "Request origin is not allowed.")
     origin = request.headers.get("origin")
@@ -40,24 +39,16 @@ def session_status(request: Request, response: Response) -> dict[str, Any]:
     except HTTPException as error:
         if error.status_code != 401:
             raise
+        from app.services.retention import maintain
+
+        maintain(settings, now(request))
+        throttle(request, "session", 60)
         with connection(settings) as db:
-            db.execute(
-                """DELETE FROM sessions WHERE token_digest IN
-                   (SELECT token_digest FROM sessions WHERE expires_at<=%s
-                    ORDER BY expires_at LIMIT 500)""",
-                (now(request),),
-            )
-            db.execute(
-                """DELETE FROM reset_tokens WHERE digest IN
-                   (SELECT digest FROM reset_tokens WHERE expires_at<=%s LIMIT 500)""",
-                (now(request),),
-            )
-            db.execute(
-                """DELETE FROM audit_logs WHERE id IN
-                   (SELECT id FROM audit_logs WHERE created_at<%s ORDER BY created_at LIMIT 500)""",
-                (now(request) - timedelta(days=180),),
-            )
             return accounts.set_session(db, settings, response, now(request), "anonymous")
+    if session["role"] == "registered":
+        request.app.state.rate_limits.check("session_owner:" + str(session["owner_id"]), 120)
+    else:
+        throttle(request, "session", 60)
     return {
         "role": session["role"],
         "owner_id": str(session["owner_id"]) if session["owner_id"] else None,

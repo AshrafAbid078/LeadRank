@@ -119,3 +119,28 @@ def test_session_bootstrap_has_a_rate_limit(browser):
     for _ in range(59):
         assert browser.request("GET", "/auth/session").status_code == 200
     assert browser.request("GET", "/auth/session").status_code == 429
+
+
+def test_registered_session_limits_are_isolated_by_owner(browser, auth_app):
+    from conftest import Browser
+
+    assert (
+        browser.mutate(
+            "/auth/signup",
+            {"email": "session-a@example.com", "password": "long synthetic password"},
+        ).status_code
+        == 201
+    )
+    for _ in range(120):
+        assert browser.request("GET", "/auth/session").status_code == 200
+    assert browser.request("GET", "/auth/session").status_code == 429
+    other = Browser(auth_app[0])
+    other.bootstrap()
+    assert (
+        other.mutate(
+            "/auth/signup",
+            {"email": "session-b@example.com", "password": "long synthetic password"},
+        ).status_code
+        == 201
+    )
+    assert other.request("GET", "/auth/session").status_code == 200

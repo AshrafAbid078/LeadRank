@@ -1,5 +1,6 @@
 import base64
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -10,7 +11,9 @@ from psycopg import Connection
 
 from app.api.dependencies import connection
 from app.config import Settings
+from app.context import clock, request_id
 from app.schemas.campaigns import CampaignSettings
+from app.services.retention import VISIBLE, ensure_available
 
 Row = dict[str, Any]
 COLUMNS = tuple(CampaignSettings.model_fields)
@@ -24,6 +27,7 @@ def get(db: Connection[Row], owner: UUID, campaign: UUID, *, lock: bool = False)
     ).fetchone()
     if not result:
         raise HTTPException(404, "Campaign is unavailable.")
+    ensure_available(result, clock.get()())
     return result
 
 
@@ -36,7 +40,27 @@ def summary(row: Row) -> Row:
     result["allowed_actions"] = {
         "Draft": ["edit", "upload", "archive", "duplicate", "delete"],
         "Validated": ["score", "return_to_draft", "duplicate", "delete"],
-        "Scored": ["ranking", "export", "return_to_draft", "duplicate", "delete"],
+        "Scored": ["activate", "ranking", "export", "return_to_draft", "duplicate", "delete"],
+        "Active": [
+            "pause",
+            "complete",
+            "daily_calls",
+            "outcomes",
+            "ranking",
+            "export",
+            "duplicate",
+        ],
+        "Paused": [
+            "resume",
+            "complete",
+            "daily_calls",
+            "outcomes",
+            "ranking",
+            "export",
+            "duplicate",
+        ],
+        "Completed": ["daily_calls", "outcomes", "ranking", "export", "duplicate"]
+        + (["archive", "delete"] if row["reserved_minor"] == 0 else []),
         "Archived": ["duplicate", "delete"],
     }.get(row["state"], ["duplicate"])
     result["demo"] = False
@@ -57,8 +81,8 @@ def audit(
     db: Connection[Row], owner: UUID, action: str, campaign: UUID, timestamp: datetime
 ) -> None:
     db.execute(
-        "INSERT INTO audit_logs(id,actor_id,object_id,action,created_at) VALUES (%s,%s,%s,%s,%s)",
-        (uuid4(), owner, campaign, action, timestamp),
+        "INSERT INTO audit_logs(id,actor_id,object_id,action,created_at,request_id) VALUES (%s,%s,%s,%s,%s,%s)",
+        (uuid4(), owner, campaign, action, timestamp, request_id.get()),
     )
 
 
@@ -85,9 +109,15 @@ def insert(db: Connection[Row], owner: UUID, data: CampaignSettings, timestamp: 
     return row
 
 
-def detail(settings: Settings, owner: UUID, campaign: UUID, timestamp: datetime) -> Row:
+def detail(
+    settings: Settings, owner: UUID, campaign: UUID, timestamp: datetime | Callable[[], datetime]
+) -> Row:
+    from app.services import calling
+
     with connection(settings) as db:
         row = get(db, owner, campaign, lock=True)
+        timestamp = timestamp() if callable(timestamp) else timestamp
+        row = calling.refresh(db, row, timestamp)
         preview = None
         if row["current_import_id"]:
             preview = db.execute(
@@ -145,6 +175,8 @@ def list_campaigns(
     position = decode_cursor(cursor, binding)
     conditions = ["owner_id=%s"]
     args: list[Any] = [owner]
+    conditions.append(VISIBLE)
+    args.append(timestamp)
     if state:
         conditions.append("state=%s")
         args.append(state)
@@ -218,20 +250,9 @@ def update(
 def transition(
     db: Connection[Row], owner: UUID, row: Row, expected: int, target: str, timestamp: datetime
 ) -> Row:
-    revision_matches(row, expected)
-    if not (
-        (target == "Draft" and row["state"] in {"Validated", "Scored"})
-        or (target == "Archived" and row["state"] == "Draft")
-    ):
-        raise HTTPException(409, "That transition is unavailable in the current state.")
-    clear_import(db, row)
-    result = db.execute(
-        "UPDATE campaigns SET state=%s,revision=revision+1,updated_at=%s,model_version=NULL,scored_at=NULL WHERE id=%s AND owner_id=%s RETURNING *",
-        (target, timestamp, row["id"], owner),
-    ).fetchone()
-    audit(db, owner, "campaign_" + target.lower(), row["id"], timestamp)
-    assert result is not None
-    return summary(result)
+    from app.services import calling
+
+    return calling.transition(db, owner, row, expected, target, timestamp)
 
 
 def delete(
@@ -240,7 +261,10 @@ def delete(
     with connection(settings) as db:
         row = get(db, owner, campaign, lock=True)
         revision_matches(row, expected)
-        if row["state"] not in {"Draft", "Validated", "Scored", "Archived"}:
+        if (
+            row["state"] not in {"Draft", "Validated", "Scored", "Completed", "Archived"}
+            or row["reserved_minor"]
+        ):
             raise HTTPException(409, "Resolve the campaign lifecycle before deletion.")
         db.execute("DELETE FROM campaigns WHERE id=%s AND owner_id=%s", (campaign, owner))
         # Receipts may contain a former campaign summary. Remove references on deletion.

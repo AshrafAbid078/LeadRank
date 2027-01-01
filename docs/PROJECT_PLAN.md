@@ -33,7 +33,7 @@ Use the task sequence below to agree on scope. Codex implements the task and rep
 | P7 | Daily plan, budget, outcomes | L | Lifecycle, daily lists, reservations, retries, bulk outcomes | Concurrency and duplicate charge tests pass |
 | P8 | Explanation and simulator | M | Lead detail, SHAP on demand, saved scenarios | Estimates match hand-worked examples |
 | P9 | Analytics and reports | M | Dashboard, model page, monitoring, PDF and CSV | Every number traces to a query or artifact |
-| P10 | Release | M | End-to-end tests, limits and speed check, retention, documentation | Acceptance criteria in requirements section 15 pass |
+| P10 | Release | M | End-to-end tests, limits and speed check, retention, documentation | Local candidate checks pass; hosted §15.6 remains excluded under the owner's current direction |
 
 ## 4. Order and dependencies
 - P0 → P1 → P2 → P3 → P4 is the ML track and comes first.
@@ -46,7 +46,7 @@ Use the task sequence below to agree on scope. Codex implements the task and rep
 | M1 Honest model | P4 | Experiments, model card, final test result |
 | M2 First usable product | P6 | Upload to ranked list, live |
 | M3 Full workflow | P8 | Daily calling, budget, explanations, simulator |
-| M4 Release | P10 | Complete portfolio project |
+| M4 Release | P10 plus authorized deployment | Hosted acceptance gate; local release candidate is available first |
 
 ## 6. Risks
 | Risk | Sign | Response |
@@ -90,6 +90,40 @@ P0.1 covers the local repository, dependency locks, application shells and CI de
 
 **P6 CI follow-up, O01.** The owner requested the initial push. In [the first hosted run](https://github.com/AshrafAbid078/LeadRank/actions/runs/53058075911), ML, shared and frontend passed. Backend passed 67 tests and failed two exact-replay comparisons because live UTC datetimes serialized with `Z` while JSONB receipt strings retained `+00:00`. Reproduced both failures locally with an explicit UTC test database, then normalized campaign summaries before response and receipt storage. All 71 backend tests now pass locally, including new UTC/UTC+06 representation checks. Ruff, formatting and Mypy pass. The [Actions workflow](https://github.com/AshrafAbid078/LeadRank/actions/workflows/ci.yml) records the hosted result for each fix commit. No schema migration, model change or final-label access was needed.
 
+**P7.1–P7.3 complete locally.** Implemented activation, pause/resume, completion/expiry, held-attempt archive protection and campaign-local dates. Daily generation reserves affordable distinct slots atomically, prioritizes due retries, returns an existing date's list on repeats and never refills released slots. Individual and resumable bulk outcomes share revision checks, signed ledger changes, historical correction, retry eligibility and closure. Daily CSV, outcome templates, revision history, ledger reconciliation and calling/outcome screens are available. Additive schema `0003_calling` is applied locally.
+
+**P7 owner decision.** The owner explicitly chose corrections to earlier assignments under D07. Later actual calls and charges remain, only the corrected assignment's charge difference is applied, and effective history is rebuilt. Invalidated later history, a past final outcome or a corrected attempt-cap breach produces a visible warning and prevents inappropriate new assignments. Completed campaigns do not reopen. [Business rules](BUSINESS_RULES.md#settlement-and-correction)
+
+**P7 verification.** All 96 backend tests passed locally in 261.89 seconds, including T05–T10/T13 worked examples, coordinated independent-connection races, delta refunds, old-key replay after a newer correction, over-budget rollback, midnight closure, historical corrections, bulk rejection/resume, owner/demo denials and cascade cleanup. Two strengthened lifecycle checks passed afterward. Nine Chromium tests passed together, including the complete calling workflow, bulk import, CSV download and reconciled balances. Ruff, format, Mypy, frontend lint/type/build and actionlint passed. Desktop light and 360 px dark calling screens were visually checked with the real frozen model and synthetic leads. [P7 evidence](TEST_PLAN.md#p7-local-evidence)
+
+**P7 operational fixes and remaining gates.** Concurrent browser flows exposed a shared-IP session-read quota. Registered session reads now have per-owner limits, while anonymous/demo reads retain their IP quota and all session reads have an outer IP cap; regression tests cover owner isolation and overflow. Migration downgrade refuses existing activation/calling/import history. Large bulk files are explicitly continued in at most 200-record ranges; no worker or scheduler was added. Hosted P7 CI, full-load behaviour, 90-day completed-data retention/recovery and deployed rollback remain P10 checks. D05/D06/D13 review defaults and D12 retention review remain open; D07's correction choice is resolved. Reporting of contradictory corrected histories needs care in P8–P9. No model retraining or final-label access occurred. P7 changes remain local for owner review. P8 status follows below.
+
+**P8.1-P8.3 complete locally.** Added owner-scoped lead detail with matching-version, reconstruction-checked SHAP influences on raw log-odds; unavailable historical explanations preserve the stored ranking. The simulator compares two strict five-input plans on one locked original ranking, calculates unique-customer reach and Decimal-based financial estimates, and saves immutable aggregate snapshots. Snapshots reload after source-customer purge or campaign deletion and disappear on account deletion. Source revision/model checks, exact save replay, bounded pagination and demo restrictions are enforced. Additive schema `0004_scenarios` is applied locally.
+
+**P8 owner decision and active integration.** D08 is resolved: released uncontacted customers appear separately from pending. Any effective Subscribed assignment counts the customer once as observed, even when another effective final outcome conflicts. Final customers never add pending probability. Overview displays the population partition, contradictory-history/final-hold warnings and a separate upper-bound unlisted forecast. [Estimates contract](BUSINESS_RULES.md#estimates)
+
+**P8 verification.** All 113 backend tests passed together in 188.62 seconds; all 17 P8 tests also passed after the final response-time changes. All 11 Chromium tests passed together in 37.7 seconds; the two P8 cases passed again after adding a committed-response-loss/retry check. Ruff, formatting, Mypy (68 application sources), frontend lint/types and production build passed. Five additional concurrent-save repetitions passed. Native local verification used `leadrank-v1` and synthetic leads: grouped explanation reconstruction error was 4.44e-16; calling counts were 1 observed, 1 released and 0 pending. Desktop light and 360 px dark screens were visually inspected. [P8 evidence](TEST_PLAN.md#p8-local-evidence)
+
+**P8 handoff.** No retraining, final-label access, commit, push or deployment occurred. P7/P8 work remains local for owner review. D10/D11 remain documented implementation defaults, not newly approved proposals. An initial concurrent-save failure did not recur in focused repetitions or the subsequent full suite; its cause is unconfirmed and is recorded with the release checks. Hosted CI, maximum-size/load behaviour, request-triggered retention and deployed rollback remain unverified. P9 carries forward D08's effective-outcome interpretation; its status follows below.
+
+**P9.1-P9.3 complete locally, 2 January 2027.** Added owner dashboard with explicit UTC campaign-creation filters, current effective-outcome rates/coverage, model analytics with digest-verified global SHAP and published model/data-quality/experiment documents, campaign monitoring and pinned CSV/PDF reports. Reports reuse P8 population and forecast services, keep their original snapshot after later corrections and remain readable after returning the source to Draft. Campaign/account deletion cascades reports. Additive schema `0005_analytics` is applied locally.
+
+**P9 reference and evidence boundary.** The original P4 reference omitted numeric/prediction bin counts. A separate development-only monitoring extension now supplies aligned counts, model/source digests and fixed boundaries without rewriting the frozen model, original manifest or final evaluation. Pre-exclusion input-quality aggregates are retained from new uploads; legacy missing aggregates are explicitly unavailable. Changed/missing reference versions are not silently substituted. D08 is carried forward. Triage thresholds remain unvalidated display prompts requiring review before production; no automatic training or promotion was added.
+
+**P9 verification.** All 123 backend tests passed together in 326.84 seconds. The ten analytics tests passed again after the final metadata/history changes. Fourteen shared and eighteen ML tests passed. All twelve Chromium tests passed together in 41.2 seconds; the three affected browser cases passed again after final layout/history recovery changes. Ruff/format (195 Python files), Mypy (70 application sources), frontend lint/format/types and production build passed. The independent ten-customer/fourteen-assignment fixture yields 50% coverage and 40% conversion; pinned CSV/PDF reconcile to one report ID and the P8 forecast. [P9 evidence](TEST_PLAN.md#p9-local-evidence)
+
+**P9 native review and handoff.** The restored local app uses schema `0005_analytics` and frozen model `leadrank-v1`. Synthetic native inputs produced valid monitoring against 24,712 training and 6,178 validation reference rows; two listed customers with one subscribed and one released yield 50% coverage and 100% conversion. This is a workflow check, not new accuracy evidence. Desktop and 360 px dark views were inspected. No retraining, final-label access, commit, push or deployment occurred. P7-P9 changes remain local for owner review. Hosted CI, request-triggered retention/expired-read enforcement, maximum-load/PDF-reader checks and deployed rollback remain P10. The next task is P10.1.
+
+**P10 scope checkpoint, 2 January 2027.** The owner asked to finish P10 while retaining the earlier local-only direction. P10.1 retention/regression, P10.2 local load/application recovery and P10.3 release documentation are implemented. Cloud preview/deployment, production migration, real email configuration and hosted transport verification remain excluded. Approved requirements are unchanged: §15.6 and hosted M4 cannot be marked passed from local evidence. [Release notes](RELEASE_NOTES.md)
+
+**P10.1 implementation.** Added schema `0006_release`, immediate owner-scoped expiry denial, list/dashboard exclusion and request-triggered bounded purge. Unobserved paused campaigns use their original calendar end. Saved scenario aggregates survive; expired reports/customer data do not. Cleanup preserves lock ordering with account deletion, audit request IDs propagate through the request clock, unexpected errors are sanitized and expired sessions clear the workspace. Existing A4/A5 and D12 defaults are implemented without marking their proposals newly approved.
+
+**P10.2 local measurements.** Three native HTTP 10k scoring runs took 1.9153, 1.6837 and 1.5797 seconds (median 1.6837), and 50k took 6.8413 seconds. Complete exports reconciled; exact 10,000,000-byte/50,000-record boundaries passed and both overflows returned 413. Sampled API peak was 149.68 MiB; lifetime peak 168.36 MiB. An explanation succeeded during 50k scoring. Checksum-pinned source/model packaging and isolated-schema restart recovery passed, including persisted rankings/reports/scenarios and expiry enforcement. These are local observations, not hosted guarantees or database-backup recovery. [Evidence matrix](TEST_PLAN.md#p10-local-evidence)
+
+**P10.1-P10.3 local scope complete.** The final complete backend suite passed 131 tests in 547.78 seconds with no failures or skips. All twelve Chromium tests passed after the final UI/test changes; shared 14 and ML 18 tests, lint/format/types, production build, security log test and actionlint passed. A separate overlapping retention-suite cleanup assertion failed because test schemas share a database-wide lock; the final serial suite is green and the intermediate result is retained in the [test evidence](TEST_PLAN.md#p10-local-evidence).
+
+**P10.3 candidate handoff.** Release ID is `0.1.0-rc.1`, schema `0006_release`, model `leadrank-v1` unchanged. Release notes record compatibility, actual checks, safe application recovery target and unverified gates. Source/model packages and aggregate receipts are ignored local artifacts. No final-label access, retraining, commit, push, cloud deployment or real email occurred. Next action is owner review of the local candidate; any hosted work and commit/push follow the owner's direction. Hosted P10.2 and requirements §15.6 remain deferred, not passed.
+
 | Phase | Work in order | Verification |
 |---|---|---|
 | P0 | P0.1 repo boundaries, dependency locks and CI. P0.2 frontend → proxy → FastAPI → PostgreSQL. P0.3 verify the local chain, outage and recovery | Local O01 connectivity evidence |
@@ -105,6 +139,19 @@ P0.1 covers the local repository, dependency locks, application shells and CI de
 | P10 | P10.1 retention and regression. P10.2 load, deployed CSV boundary under D09 and recovery. P10.3 evidence and documentation review | S04, U01–U02, O01 and all six §15 criteria. M4 |
 
 M3 needs both P7 and P8. P9 can start after P7. Verify scenario surfaces once P8 is ready. Keep phase status here as gates pass.
+
+## Portfolio frontend proposal
+
+**Current checkpoint · design review only.** The owner wants an eye-catching portfolio that a first-time visitor can understand without ML knowledge. Review the [interface proposal](DESIGN.md#what-a-visitor-should-understand) before coding. These are proposed frontend work items after the P10 local candidate. They do not change its release evidence or the approved requirements. Cloud deployment and real email remain deferred.
+
+| Order | Proposed work | Review result to look for |
+|---|---|---|
+| 1 | [Home and demo](DESIGN.md#portfolio-walkthrough), shared navigation, theme and typography, then Ranking and Lead detail | A visitor can explain the problem, open a synthetic ranking and understand one score. Review the proposed demo destination change from Account to Ranking. |
+| 2 | [Simulator comparison](DESIGN.md#one-example-that-explains-the-simulator), dashboard, campaign setup and overview | A visitor can explain why budget alone may leave reach unchanged. A manager can find outstanding work and start or resume a campaign. |
+| 3 | Daily calls, outcomes, monitoring, reports, model evidence, authentication and account screens | The same visual system handles sensitive actions and errors. Readers can distinguish observed outcomes, forecast values and historical model results. |
+| 4 | [Comprehension, browser checks and portfolio material](DESIGN.md#how-to-review-the-redesign) | Record what visitors understood, run affected U01/U02, T11/T12 and security regressions, and capture the synthetic walkthrough. |
+
+All four implementation items are pending. The [design document](DESIGN.md) owns the layout, example copy, screen states and review criteria.
 
 ## Review before coding
 

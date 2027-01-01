@@ -93,6 +93,7 @@ class ParsedCSV:
     errors: list[tuple[int, str, str, str]]
     counts: dict[str, int]
     warnings: list[str]
+    quality: dict[str, Any]
 
 
 def parse_csv(file: BinaryIO, fields: tuple[str, ...]) -> ParsedCSV:
@@ -100,6 +101,10 @@ def parse_csv(file: BinaryIO, fields: tuple[str, ...]) -> ParsedCSV:
     errors: list[tuple[int, str, str, str]] = []
     candidates: list[tuple[int, str, dict[str, Any], bool, bool]] = []
     seen: Counter[str] = Counter()
+    quality: dict[str, Any] = {
+        "rows_examined": 0,
+        "fields": {field: {"missing": 0, "unknown": 0, "unseen": 0} for field in fields},
+    }
     try:
         reader = csv.reader(strict_lines(text), strict=True)
         raw_header = next(reader, None)
@@ -124,6 +129,16 @@ def parse_csv(file: BinaryIO, fields: tuple[str, ...]) -> ParsedCSV:
             if len(values) != len(header):
                 raise ValueError("Incorrect field count.")
             row = {name: values[index].strip() for name, index in positions.items()}
+            quality["rows_examined"] += 1
+            for field in fields:
+                value = row[field].lower()
+                quality["fields"][field]["missing"] += int(not value)
+                quality["fields"][field]["unknown"] += int(value == "unknown")
+                quality["fields"][field]["unseen"] += int(
+                    bool(value)
+                    and field in CATEGORICAL_DOMAINS
+                    and value not in CATEGORICAL_DOMAINS[field]
+                )
             identity = row["customer_id"]
             if identity:
                 seen[identity] += 1
@@ -205,7 +220,7 @@ def parse_csv(file: BinaryIO, fields: tuple[str, ...]) -> ParsedCSV:
             else:
                 counts["eligible"] += 1
                 rows.append((identity, features))
-        return ParsedCSV(rows, errors, counts, warnings)
+        return ParsedCSV(rows, errors, counts, warnings, quality)
     except (UnicodeError, csv.Error, ValueError) as exc:
         raise HTTPException(
             400, "CSV structure, encoding or required headers are invalid. No rows were saved."

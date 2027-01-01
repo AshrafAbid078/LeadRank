@@ -3,12 +3,18 @@
 import { useCallback, useEffect, useState } from "react";
 
 type ConnectionStatus =
-  "checking" | "ready" | "database-unavailable" | "api-unavailable";
+  | "checking"
+  | "ready"
+  | "database-unavailable"
+  | "app-not-ready"
+  | "api-unavailable";
 
 const statusText: Record<ConnectionStatus, string> = {
   checking: "Checking connection…",
   ready: "API and database connected.",
   "database-unavailable": "API is reachable. PostgreSQL is unavailable.",
+  "app-not-ready":
+    "API is reachable. The application is not ready. Try again after setup.",
   "api-unavailable": "Could not reach the LeadRank API.",
 };
 
@@ -23,7 +29,9 @@ async function checkConnection(): Promise<ConnectionStatus> {
       return "ready";
     }
     if (response.status === 503 && result.status === "not_ready") {
-      return "database-unavailable";
+      return result.database === "unavailable"
+        ? "database-unavailable"
+        : "app-not-ready";
     }
     return "api-unavailable";
   } catch {

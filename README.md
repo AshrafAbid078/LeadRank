@@ -1,6 +1,6 @@
 # LeadRank
 
-**Local campaigns, ranked CSV export, accounts and final model evaluation · 17 documents · 10 project skills**
+**Local release candidate · daily calling, budget ledger, historical corrections and ML ranking · 10 project skills**
 
 LeadRank is a portfolio application for prioritizing anonymous bank marketing leads and planning daily calls within budget and capacity. [Project status and next task](docs/PROJECT_PLAN.md#task-sequence) · [Open decisions](docs/DECISIONS.md) · [Skills](#skill-catalogue)
 
@@ -29,15 +29,19 @@ $pg = ".\.local\postgres\node_modules\@embedded-postgres\windows-x64\native\bin\
 
 Apply the current local schema with `uv run --directory backend --locked python -m alembic upgrade head`. P5 creates accounts, server sessions, reset tokens and audit events. For local HTTP, set `COOKIE_SECURE=false` and `APP_ORIGIN=http://127.0.0.1:3000` in `backend/.env`. The checked-in example defaults to secure cookies.
 
-Run `uv run --locked python -m uvicorn app.main:app` from `backend/` in one terminal. Use `npm.cmd run dev` from `frontend/` in another, then open [the local home page](http://127.0.0.1:3000). Its **System status** panel checks PostgreSQL through the Next.js proxy and FastAPI. Accounts and the P6 campaign workflow are available. Files ending in `.example` describe future work and do not execute.
+Run `uv run --locked python -m scripts.serve_api` from `backend/` in one terminal. It loads the configured model, checks schema readiness and disables sensitive URL access logs. For a setup-only environment without a model, pass `--allow-no-model`; scoring remains unavailable. From `frontend/`, use `npm.cmd run build` followed by `npm.cmd run start -- --hostname 127.0.0.1 --port 3000` in another terminal, then open [the local home page](http://127.0.0.1:3000). The production launcher sanitizes query values in proxy error logs. `npm.cmd run dev` remains available for development. The **System status** panel checks readiness through the proxy. Files ending in `.example` describe future work and do not execute.
 
-After signing up, open [Campaigns](http://127.0.0.1:3000/campaigns), choose **New campaign** and save its settings. Download the current synthetic sample, upload it, review exclusions, acknowledge the counts and accept eligible leads. Open Overview, score leads, then view Ranking and download the ranked CSV. Draft settings can be edited. Duplication copies settings only. Returning to Draft discards the import and ranking. The demo workspace offers a read-only synthetic ranking. Activation, daily calling, budget settlement and daily CSV follow in P7.
+After signing up, open [Campaigns](http://127.0.0.1:3000/campaigns), choose **New campaign** and save its settings. Download the current synthetic sample, upload it, review exclusions, acknowledge the counts and accept eligible leads. Open Overview, score leads, then view Ranking and download the ranked CSV. Draft settings can be edited. Duplication copies settings only. Returning to Draft discards the import and ranking. The demo workspace offers a read-only synthetic ranking.
+
+For P7, activate the scored campaign and open **Daily calls**. Generation uses the server's campaign-local date, capacity, available budget and retry queue. Repeating generation returns the same list. Record outcomes individually or download the outcome template, fill the actual results and import its CSV. The first 200 records process immediately; larger imports expose **Continue bulk import**. Keep the import URL to resume. Row failures do not discard good records. Earlier assignments can be corrected by selecting their list date; later actual calls and charges remain in history. The budget ledger shows signed changes and a reconciliation result. Pause keeps holds, completion blocks new lists, and held attempts must settle or be released before archive.
+
+Use the campaign's start date and time zone when testing calling. A future-start campaign may activate, but cannot generate calls early. Completing, expiring, refunding or correcting a closed campaign never automatically reopens it. Migration `0003_calling` preserves P6 data; its destructive downgrade is blocked once calling history exists. P8 adds individual explanations, two-plan simulation, immutable saved scenarios and calling estimates. P9 adds the owner dashboard, model evidence, monitoring and pinned CSV/PDF campaign reports.
 
 For local password recovery, set `RESET_DELIVERY=local` and restart the API. Open the latest matching JSON message inside the ignored `.local/mail/` directory in an editor, then open its `reset_url` in the browser. Treat these files as credentials and remove them after use. The URL fragment is cleared when the reset form opens. Local delivery writes files and sends no email.
 
 The optional HTTPS Resend adapter requires `RESET_DELIVERY=resend`, `RESEND_API_KEY`, `RESET_SENDER`, `RESET_OWNER_EMAIL`, an HTTPS `APP_ORIGIN` and secure cookies. It sends only to the configured project owner under A6. Real provider delivery has not been exercised. Until delivery is configured, the form still gives its neutral acknowledgement. General delivery remains blocked until the domain and policy are reviewed.
 
-Run `uv run --locked python -m pytest` separately in `backend/`, `ml/` and `shared/`. Run `uv run --project backend --locked ruff check .` and `uv run --project backend --locked ruff format --check .` from the root. Run `uv run --directory backend --locked python -m mypy` for backend types. From `frontend/`, run `npm.cmd run lint`, `npm.cmd run format:check`, `npm.cmd run typecheck`, `npm.cmd run build` and `npm.cmd run test:e2e` in order. For Playwright, start PostgreSQL, apply migrations and free port 8000 first. Playwright starts its own API on port 8000 and serves the production build on port 3100. Authentication Pytest cases create and destroy random isolated PostgreSQL schemas. They skip when no database URL is supplied and fail when a configured database is unreachable.
+Run `uv run --locked python -m pytest` separately in `backend/`, `ml/` and `shared/`. Run `uv run --project backend --locked ruff check .` and `uv run --project backend --locked ruff format --check .` from the root. Run `uv run --directory backend --locked python -m mypy` for backend types. From `frontend/`, run `npm.cmd run lint`, `npm.cmd run format:check`, `npm.cmd run typecheck`, `npm.cmd run test:security`, `npm.cmd run build` and `npm.cmd run test:e2e` in order. For Playwright, start PostgreSQL, apply migrations and free port 8000 first. Playwright starts its own API on port 8000 and serves the production build on port 3100. Authentication Pytest cases create and destroy random isolated PostgreSQL schemas. They skip when no database URL is supplied and fail when a configured database is unreachable.
 
 The local P4 release is in `artifacts/models/leadrank-v1/`. Set `MODEL_DIRECTORY=../artifacts/models/leadrank-v1` in `backend/.env` to load it when starting the API from `backend/`. P6 sample generation and scoring require this bundle. They return 503 when no model is configured. The JSON model uses the shared package and its manifest verifies the version and model digest. Browser tests generate an explicitly synthetic fixture and need no training data or final labels. Inspect the [model card](docs/MODEL_CARD.md) before using its probabilities in scenarios.
 
@@ -48,6 +52,25 @@ The local P4 release is in `artifacts/models/leadrank-v1/`. Set `MODEL_DIRECTORY
 ২. [বাজেটের হিসাব](docs/BUSINESS_RULES.md#settlement-and-correction), [রিট্রাইয়ের তারিখ](docs/BUSINESS_RULES.md#calendar-check) আর [সিমুলেটরের উদাহরণ](docs/BUSINESS_RULES.md#estimates) মিলিয়ে দেখুন। এরপর [মডেল নির্বাচন](docs/ML_DESIGN.md#evaluation-and-freeze) ও [টেস্ট প্ল্যান](docs/TEST_PLAN.md) দেখুন।
 
 ৩. কোনো নিয়ম বদলাতে হলে নিচের তালিকা থেকে মূল নথি বেছে নিন। স্কিলগুলো ওই নিয়ম খুঁজে প্রয়োগ করতে সাহায্য করবে। পরীক্ষার ফল পাওয়া গেলে [নির্ধারিত ধাপে](docs/ML_DESIGN.md#evidence-by-phase) রিপোর্ট তৈরি হবে।
+
+Open **Simulator** from the workspace header or a scored campaign. Compare two plans against one ranking, then save and reload aggregate snapshots. Select a customer ID in Ranking for version-checked raw-log-odds explanations. Old rankings remain readable when their explanation model is unavailable. Saved scenario results survive source removal; recalculation requires live source data. Campaign Overview shows distinct observed and pending populations under [D08](docs/DECISIONS.md).
+
+Open **Dashboard**, **Model analytics** and **Reports** from the workspace header. A scored campaign also links to **Monitoring and reports**. Create a pinned report to download matching CSV/PDF files; later corrections update live analytics without rewriting the pinned result. Package the additive monitoring extension alongside the original model bundle by running `uv run --directory ml --locked python scripts/build_monitoring_extension.py` against the existing frozen development partitions. This does not retrain the model or access final-test labels. [P9 reporting contract](docs/SYSTEM_ARCHITECTURE.md#p9-analytics-implementation)
+
+## Local release review
+
+P10 produces `0.1.0-rc.1`, schema `0006_release`, with the frozen `leadrank-v1` model unchanged. Completed-data expiry is enforced even before physical purge finishes. Saved scenario aggregates remain readable; expired campaign screens link to them. See [release notes](docs/RELEASE_NOTES.md) for compatibility, measured limits, recovery steps and outstanding hosted gates. Cloud preview/deployment remains excluded by the owner's current direction.
+
+With the native production app running and port 8101 free, reproduce the local load and package checks from `backend/`:
+
+~~~powershell
+# Supply the actual API listener PID; do not use the uv/launcher parent PID.
+$apiProcessId = (Get-NetTCPConnection -State Listen -LocalPort 8000).OwningProcess
+uv run --locked python -m scripts.release_rehearsal --api-pid $apiProcessId
+uv run --locked python -m scripts.release_package
+~~~
+
+These commands create synthetic fixtures and remove them. Load results go to ignored `.local/runtime/p10-load.json`. The package, per-file checksums and isolated-schema recovery receipt go to ignored `.local/release/rc1/`. Keep the verified directory unchanged as the local recovery target; use a different `--output` directory for another candidate. Source/model archives omit `.env`, customer data and final labels. They are local review artifacts, not a deployed release or database backup.
 
 ## Review map
 
@@ -68,6 +91,7 @@ The local P4 release is in `artifacts/models/leadrank-v1/`. Set `MODEL_DIRECTORY
 | What will the user do? | [Application flow](docs/APPLICATION_FLOW.md) · user journeys and recovery |
 | What will the interface look like? | [Design](docs/DESIGN.md) · visual tokens, components and accessibility |
 | What evidence is required? | [Test plan](docs/TEST_PLAN.md) · requirement coverage and release checks |
+| What can be recovered and what is still unverified? | [Release notes](docs/RELEASE_NOTES.md) · candidate compatibility, checks and recovery limits |
 | How should an agent work? | [Agent guide](AGENTS.md) · source precedence, conventions, [task brief](AGENTS.md#reusable-task-brief) and handoff |
 
 ## Skill catalogue

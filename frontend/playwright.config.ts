@@ -25,8 +25,7 @@ export default defineConfig({
       stderr: "pipe",
     },
     {
-      command:
-        "node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3100",
+      command: "node scripts/start.mjs --hostname 127.0.0.1 --port 3100",
       url: baseURL,
       timeout: 60000,
       stderr: "pipe",

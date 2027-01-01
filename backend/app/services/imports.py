@@ -42,7 +42,7 @@ def preview(
             raise HTTPException(409, "Campaign changed while parsing.")
         campaigns.clear_import(db, row)
         db.execute(
-            "INSERT INTO imports(id,owner_id,campaign_id,campaign_revision,model_version,schema_id,counts,warnings,expires_at,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO imports(id,owner_id,campaign_id,campaign_revision,model_version,schema_id,counts,warnings,expires_at,created_at,quality) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (
                 identity,
                 owner,
@@ -54,6 +54,7 @@ def preview(
                 Jsonb(parsed.warnings),
                 timestamp + timedelta(minutes=30),
                 timestamp,
+                Jsonb(parsed.quality),
             ),
         )
         with db.cursor() as cursor:

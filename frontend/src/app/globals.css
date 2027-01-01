@@ -4,6 +4,35 @@ body {
   font-family: system-ui, sans-serif;
 }
 
+.workspace select {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.65rem;
+  background: var(--surface);
+  color: var(--text);
+}
+.outcome-editor {
+  min-width: 13rem;
+}
+.outcome-form {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 15rem;
+  margin: 1rem 0;
+}
+.text-button {
+  display: block;
+  padding: 0.65rem 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.revision-history {
+  padding-top: 0.75rem;
+  font-size: 0.85rem;
+}
+
 .workspace {
   --canvas: #f4f7fa;
   --surface: #fff;
@@ -21,6 +50,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .workspace[data-theme="dark"] {
+  color-scheme: dark;
   --canvas: #0b1220;
   --surface: #142033;
   --text: #f1f5f9;
@@ -273,6 +303,63 @@ body {
   gap: 1rem;
   max-width: 400px;
   margin-top: 1rem;
+}
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 1.2rem;
+  margin: 1.5rem 0;
+}
+.comparison-bar {
+  display: grid;
+  gap: 4px;
+  width: 120px;
+}
+.comparison-bar > span {
+  display: block;
+  height: 8px;
+  background: var(--action);
+  min-width: 1px;
+}
+.comparison-bar .reference-bar {
+  background: var(--muted);
+}
+.report-document {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  font-family: inherit;
+  margin-top: 1rem;
+}
+.scenario-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.scenario-totals dd {
+  flex-shrink: 0;
+  max-width: 60%;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.scenario-totals dt {
+  min-width: 0;
+  flex: 1;
+}
+.influence-track {
+  display: block;
+  width: 120px;
+  height: 12px;
+  background: var(--notice);
+  border-radius: 4px;
+}
+.influence-track > span {
+  display: block;
+  height: 100%;
+  background: var(--action);
+  border-radius: 4px;
 }
 .skip-link {
   position: absolute;

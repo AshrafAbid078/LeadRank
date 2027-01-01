@@ -66,7 +66,7 @@ class AcceptRequest(Input):
 
 
 class TransitionRequest(Input):
-    target: Literal["Draft", "Archived"]
+    target: Literal["Draft", "Archived", "Active", "Paused", "Completed"]
 
 
 class DeleteCampaignRequest(Input):

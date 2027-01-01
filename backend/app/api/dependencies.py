@@ -12,6 +12,13 @@ from app.config import Settings
 from app.security import COOKIE, csrf_token, digest
 
 
+class SessionExpired(HTTPException):
+    application_code = "session_expired"
+
+    def __init__(self) -> None:
+        super().__init__(401, "Sign in again.")
+
+
 @contextmanager
 def connection(settings: Settings) -> Iterator[Connection[dict[str, Any]]]:
     if settings.database_url is None:
@@ -29,7 +36,7 @@ def now(request: Request) -> datetime:
 def current_session(request: Request) -> dict[str, Any]:
     raw = request.cookies.get(COOKIE, "")
     if len(raw) > 128:
-        raise HTTPException(401, "Sign in again.")
+        raise SessionExpired()
     settings = request.app.state.settings
     timestamp = now(request)
     with connection(settings) as db:
@@ -45,7 +52,10 @@ def current_session(request: Request) -> dict[str, Any]:
             ),
         ).fetchone()
     if not session:
-        raise HTTPException(401, "Sign in again.")
+        raise SessionExpired()
+    from app.services.retention import maintain
+
+    maintain(settings, timestamp)
     return session
 
 

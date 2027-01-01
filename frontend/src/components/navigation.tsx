@@ -15,7 +15,11 @@ export default function Workspace({ children }: { children: React.ReactNode }) {
           LeadRank
         </Link>
         <nav aria-label="Workspace">
+          <Link href="/dashboard">Dashboard</Link>
           <Link href="/campaigns">Campaigns</Link>
+          <Link href="/simulator">Simulator</Link>
+          <Link href="/models">Model analytics</Link>
+          <Link href="/reports">Reports</Link>
           <Link href="/account">Your account</Link>
           <button
             type="button"

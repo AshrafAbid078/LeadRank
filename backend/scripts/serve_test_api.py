@@ -11,4 +11,10 @@ if __name__ == "__main__":
     from app.config import Settings
     from app.main import create_app
 
-    uvicorn.run(create_app(Settings(model_directory=directory)), host="127.0.0.1", port=8000)
+    uvicorn.run(
+        create_app(Settings(model_directory=directory)),
+        host="127.0.0.1",
+        port=8000,
+        proxy_headers=False,
+        access_log=False,
+    )

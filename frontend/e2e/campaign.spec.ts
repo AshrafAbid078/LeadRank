@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 test("a manager creates, validates, scores and downloads a campaign ranking", async ({
   page,
 }) => {
+  test.setTimeout(60000); // Full workflow includes session/retention checks under concurrent CI load.
   const email = "campaign-" + Date.now() + "@example.com";
   const password = "long campaign test password";
   await page.goto("/sign-up");

@@ -33,7 +33,11 @@ Number logical records from 2 after the header. A quoted line break does not add
 
 Propose a preview ID bound to owner, campaign revision and schema. Retain only normalized eligible records and sanitized diagnostics until acceptance or expiry. Discard raw bytes immediately after parsing, including on error. A new preview invalidates the previous one. Explicit acceptance locks the import. Replacement requires a return to Draft and invalidation of derived results.
 
-P6 previews expire after 30 minutes. Acceptance requires the exact five counts displayed by the preview and at least one eligible lead. Settings edits invalidate an unaccepted preview. Expired previews cannot be accepted or read through the diagnostics endpoint. Opening a campaign removes its expired preview. Each registered campaign-list request also removes at most one expired preview for that owner, using a nonblocking parent lock. Accepted rows remain until campaign/account deletion or the later lifecycle retention gate.
+P6 previews expire after 30 minutes. Acceptance requires the exact five counts displayed by the preview and at least one eligible lead. Settings edits invalidate an unaccepted preview. Expired previews cannot be accepted or read through the diagnostics endpoint. Opening a campaign removes its expired preview. Each registered campaign-list request also removes at most one expired preview for that owner, using a nonblocking parent lock. Accepted rows follow [completed-data retention](BUSINESS_RULES.md#completed-data-retention) and campaign/account deletion.
+
+## P10 expiry and recovery responses
+
+Owned campaign operations return HTTP 410 with stable code `campaign_data_expired` when the completed-data retention guard rejects access. This is distinct from `preview_expired`. The response contains a safe message and request ID, without expired rows. Foreign ownership still yields 404 before an expiry disclosure. Saved scenario endpoints remain independently readable. Expired/revoked authenticated sessions return 401 `session_expired`; incorrect login credentials retain their ordinary authentication error and do not signal workspace revocation. Private responses and errors use `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Request-ID`. [Enforcement and readiness](SYSTEM_ARCHITECTURE.md#p10-local-release-implementation)
 
 P6 applies the inclusive 10,000,000-byte and 50,000-record boundaries. The multipart envelope has a separate 65,536-byte allowance and accepts exactly one `file` part without extra fields. Accepted part media types are `text/csv`, `application/csv` and `application/vnd.ms-excel`. Filename extensions do not establish trust and filenames never become storage paths. The parser closes spooled raw files on success, failure and disconnect. Only normalized eligible features and sanitized diagnostics enter PostgreSQL.
 
@@ -51,6 +55,12 @@ Synthetic check. Only LR_001 reaches inference. A model that drops age and marit
 ## Outcomes and exports
 
 Outcome CSV requires `attempt_id`, `revision`, `outcome` and `occurred_on` (campaign-local ISO date). Outcome codes are `subscribed`, `not_subscribed`, `no_response`, `call_failed`, `not_contacted`. For a release use the list date. Reject extra ambiguous fields or multiple occurrences of one attempt within a file. Check ownership and revision per row. Report accepted, unchanged and rejected counts plus a reason for each rejection. See [outcome rules](BUSINESS_RULES.md).
+
+P7 requires exactly those four unique trimmed headers. Decode UTF-8 with an optional BOM and use the same strict CSV structure checks and inclusive file/record ceilings as lead uploads. Bad quoting, wrong field count or invalid encoding causes no settlement. Invalid values, stale conflicting revisions, foreign attempts and every occurrence of a duplicated attempt are row rejections. An identical current outcome and occurrence date is unchanged. Diagnostics return logical record number and a safe reason, without echoing uploaded values.
+
+The outcome-template download uses current attempt revisions. Its pending outcome cell is blank so the owner must select the actual result before importing. Do not feed the wider daily-list export directly to the four-column import. The daily export retains numeric score, probability, revision, sequence and `charge_minor` values; text is spreadsheet-safe. It also carries `history_warning` so a historical correction is visible in a saved list.
+
+An outcome import stores a digest, normalized pending commands and sanitized per-row results. Raw bytes and client filenames are discarded. The first request processes the first 200 logical records. Larger files return `pending` and `next_pending_record`. Continue a specific 200-record range; replaying that same range cannot settle additional rows outside it. Completed rows keep their result and discard their pending payload. Refreshing the same import ID recovers progress. Every imported outcome uses the same settlement operation as the individual editor.
 
 Ranking export contains rank, anonymous ID, score, probability and model version. Daily export adds list date, attempt ID, revision and attempt sequence. Export only eligible authorized records. Quote CSV correctly and neutralize spreadsheet formula triggers in text, including after leading whitespace or control characters. Keep genuine numeric fields numeric. Refuse a non-finite output and publish no partial ranking.
 
@@ -106,3 +116,15 @@ Keep B out of deployment selection until the data owner demonstrates these condi
 | `revision` | Attempt update version | Integer from 0. Increment once per effective outcome change |
 
 Campaign duration in settings uses `duration_days`. It never enters the estimator.
+
+## Scenario and explanation outputs
+
+P8 snapshot inputs are strict integer-paisa money and positive integer capacity/duration values. Scenario aggregate money and fractional expectations travel as decimal strings so the client preserves large amounts. Snapshots contain no customer IDs, feature inputs or per-customer outcomes. Their source reference may become null while results remain readable. See [API representation](SYSTEM_ARCHITECTURE.md#wire-names-and-units) and [estimate definitions](BUSINESS_RULES.md#estimates).
+
+Owned lead detail exposes only that lead's accepted inputs and pinned prediction. Available explanations declare Subscribed and raw log-odds, with baseline and grouped contributions verified against the stored score. Unavailable/mismatched versions return an explicit reason rather than substituting a newer model. These influences are neither causal effects nor a decomposition of calibrated percentage probability. [Serving contract](ML_DESIGN.md#serving-bundle-and-explanations)
+
+## P9 aggregate quality and report outputs
+
+For structurally valid uploads P9 retains `rows_examined` and per-input missing, unknown and unseen counts across all data rows before eligibility exclusions. It retains no rejected values. Older imports use null metadata and show unavailable. The [monitoring extension](ML_DESIGN.md#p9-reference-extension) declares fixed bins, model/source digests and complete reference counts.
+
+Pinned `leadrank-report-v1` payloads include UTC as-of time, opaque report/campaign IDs, model version, source revision, aggregate balances/populations/rates, input reconciliation, original-ranking forecast and monitoring bins. They contain no customer IDs, per-customer predictions or feature rows. CSV and PDF consume the same payload and expose the same report ID. Full forecast precision is retained in decimal strings; undefined rates remain null with a reason. [Reporting rules](BUSINESS_RULES.md#reporting-populations-and-snapshots) and [API representation](SYSTEM_ARCHITECTURE.md#p9-analytics-implementation) own the semantics and enforcement.

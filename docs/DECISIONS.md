@@ -1,6 +1,6 @@
 # LeadRank design decisions
 
-Review copy · 31 December 2026 · applies to [requirements v0.2](REQUIREMENTS.md). The owner has not approved the new proposals. IDs here are stable so review comments can name the decision without editing several documents. The choices below explain the defaults used in the other drafts.
+Review copy · 31 December 2026, updated with the 1 January 2027 D07 and D08 owner decisions · applies to [requirements v0.2](REQUIREMENTS.md). Unresolved proposals still await owner review. IDs here are stable so review comments can name the decision without editing several documents. The choices below explain the defaults used in the other drafts.
 
 ## Existing constraints
 
@@ -16,8 +16,8 @@ See [requirements](REQUIREMENTS.md) §§1, 6, 8 and 11–16. A4 and A5 appear bo
 | D04 | Reject structural file errors. Exclude every occurrence of a duplicate and permit a reviewed subset of valid leads | More usable than rejecting a whole file. Require an explicit exclusion count before acceptance | P6 |
 | D05 | Use a single BDT scenario per campaign, integer paisa and round displayed estimates half up | No currency conversion. Reject a correction that would overdraw the budget | P6 |
 | D06 | Use campaign-local dates inclusive of start, exclusive of start plus duration. Retries use the occurrence date | Delayed entry can make a retry due immediately. Future reachable retries keep a campaign open | P7 |
-| D07 | Keep list slots consumed after release. Block archiving with holds. Corrections apply to the latest listing only | No replacement list. Earlier history corrections need a separate reconciliation design | P7 |
-| D08 | Pending estimate covers distinct unresolved listed customers who have a hold or a feasible retry | Show unlisted reach as a separate forecast. Do not imply a failed call is a negative label | P8 |
+| D07 | Keep list slots consumed after release and block archiving with holds. Owner chose to allow corrections to earlier assignments | Original latest-only correction proposal rejected on 1 January 2027. Preserve later calls and charges, apply the target's charge difference and rebuild eligibility with visible history warnings | Correction policy resolved in P7 |
+| D08 | Owner confirmed separate pending and released-uncontacted populations on 1 January 2027 | Pending uses a hold or a feasible retry. For contradictory effective final outcomes, any Subscribed counts the customer once; expose the conflict | Resolved in P8 |
 | D09 | Test a streaming first-party routing path for 10 MB before finalizing hosted upload transport | P0 uses local PostgreSQL and a local health proxy. Verify hosted transport before hosted release. If the first-party path fails, evaluate a scoped direct upload and preserve FR-06 | P10.2 |
 | D10 | Save scenario inputs and aggregate results with model version, independent of customer rows | Historical aggregates survive the 90-day purge. Recalculation needs a live ranking | P8 |
 | D11 | Limit individual explanations to the pinned version available to the process | Old rankings stay readable. Returning an explicit unavailable state avoids explaining with another model | P4 |
@@ -26,15 +26,19 @@ See [requirements](REQUIREMENTS.md) §§1, 6, 8 and 11–16. A4 and A5 appear bo
 
 ## Three decisions with user-visible consequences
 
-- **D07 and FR-15.** The approved requirement does not limit corrections to the latest assignment. The proposal narrows that behaviour. If a second call already exists, changing the first outcome to Subscribed could invalidate the second call. An alternative is to keep actual later calls and charges, recompute eligibility and flag the historical inconsistency for review. Choose the policy before implementing edits.
-- **D08 and FR-19.** A customer with a released first assignment is back in the uncontacted queue. This proposal omits them from the pending probability sum while still counting them as ever listed for coverage. Confirm that the UI should show these distinct populations.
+- **D07 and FR-15.** On 1 January 2027 the owner explicitly chose that earlier assignments may also be corrected, preserving the approved requirement's scope. The original proposal limited edits to the latest assignment. The implementation keeps later actual calls and charges, recomputes eligibility and flags an invalidated history. See [settlement and correction](BUSINESS_RULES.md#settlement-and-correction). Future reporting must retain the warning when interpreting contradictory historical outcomes.
+- **D08 and FR-19.** On 1 January 2027 the owner confirmed that released uncontacted customers remain outside the pending estimate and appear separately while retaining their ever-listed coverage. The owner also chose to count a customer as an observed subscription if any effective assignment has Subscribed, even when another effective assignment has Not subscribed. Count the customer once, exclude them from pending, and retain a visible contradictory-history count. Superseded revisions of the same assignment do not count as effective outcomes. This resolves the reporting consequence of D07 without erasing calls or charges.
 - **D09 and SEC-03.** A direct upload would change the normal proxy boundary. First measure a first-party route. If a separate transfer is needed, review how identity, file limits, expiry, replay and raw disposal will be enforced before approving that path.
 
 ## Recording a change
 
 Implementation note, 1 January 2027. P6 uses D04's duplicate/exclusion review defaults and D05's integer-paisa representation for the local workflow. The owner authorized P6 implementation. This does not mark the proposals as separately approved. Their worked checks and local evidence are linked from the [P6 status](PROJECT_PLAN.md#task-sequence). D12 remains an owner-review item before release and D09 still requires hosted evidence.
 
+Implementation note, 2 January 2027, P10. The owner's existing local-only direction excludes cloud preview/deployment from this checkpoint. Local native transport, bounded completed-data purge, immediate expired-read rejection and isolated-schema application recovery are implemented under requirements §12/A4 and the existing defaults. [P10 evidence](TEST_PLAN.md#p10-local-evidence) addresses K09 locally, including expiry while cleanup is blocked and unobserved paused campaigns. This does not approve D12/A4/A5, close hosted D09/K01, certify host backup expiry or satisfy deployed acceptance §15.6. See [release notes](RELEASE_NOTES.md#outstanding-gates) before authorizing hosted work.
+
 Keep the ID, proposed alternative, date, owner decision, reasoning and affected requirement numbers together. On acceptance, update the linked contract and its tests in the same review. A change to approved scope needs an explicit requirements revision. Capture the split and selection rule before viewing model comparisons.
+
+P9 implementation note, 2 January 2027. D08 governs dashboard and report denominators, including conflicting effective final histories. The monitoring thresholds already proposed in [ML design](ML_DESIGN.md#monitoring) are displayed only as unvalidated review prompts; P9 does not establish production thresholds or enable automatic training. Report snapshots are a consistency mechanism for downloads, remain owner/source scoped and follow campaign/account removal. No new scope approval is inferred for deployment or final-label access.
 
 ## Open risks
 

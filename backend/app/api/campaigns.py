@@ -13,6 +13,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from app.api.dependencies import connection, csrf_session, current_session, now
+from app.domain.lifecycle import RANKED_STATES
 from app.schemas.auth import Input
 from app.schemas.campaigns import (
     AcceptRequest,
@@ -21,8 +22,9 @@ from app.schemas.campaigns import (
     DuplicateRequest,
     TransitionRequest,
 )
-from app.services import campaigns, idempotency, imports, samples, scoring
+from app.services import calling, campaigns, idempotency, imports, monitoring, samples, scoring
 from app.services.csv_io import csv_record, safe_text, uploaded_csv
+from app.services.retention import ensure_available
 from leadrank_model.pipeline import LinearModel
 
 router = APIRouter(tags=["Campaigns"])
@@ -134,7 +136,9 @@ def get_campaign(campaign: UUID, request: Request, session: Row = Depends(curren
         if campaign != samples.DEMO_ID:
             raise HTTPException(404, "Campaign is unavailable.")
         return samples.campaign(model_for(request), now(request))
-    return campaigns.detail(request.app.state.settings, session["owner_id"], campaign, now(request))
+    return campaigns.detail(
+        request.app.state.settings, session["owner_id"], campaign, request.app.state.clock
+    )
 
 
 @router.patch("/campaigns/{campaign}")
@@ -204,16 +208,18 @@ def transition_campaign(
     key: str = Depends(request_key),
     session: Row = Depends(writer),
 ) -> Row:
-    owner, timestamp, operation = session["owner_id"], now(request), str(campaign) + ":transition"
+    owner, operation = session["owner_id"], str(campaign) + ":transition"
     body = {**data.model_dump(), "revision": expected}
-    with connection(request.app.state.settings) as db:
-        row = campaigns.get(db, owner, campaign, lock=True)
+
+    def action(db: Connection[Row], row: Row, timestamp: datetime) -> Row:
         prior = idempotency.lookup(db, owner, operation, key, body, timestamp)
         if prior is not None:
             return prior
         result = campaigns.transition(db, owner, row, expected, data.target, timestamp)
         idempotency.save(db, owner, operation, key, body, result, timestamp)
         return result
+
+    return calling.run(request.app.state.settings, owner, campaign, request.app.state.clock, action)
 
 
 @router.post("/campaigns/{campaign}/imports")
@@ -382,6 +388,14 @@ def score(
     try:
         try:
             predictions = scoring.compute(model, leads)
+            drift = monitoring.measure(
+                request.app.state.settings.model_directory,
+                model,
+                model.version,
+                [lead["features"] for lead in leads],
+                [item[1] for item in predictions],
+                imported.get("quality"),
+            )
         except (ValueError, OverflowError, KeyError) as exc:
             raise HTTPException(503, "Scoring failed. The accepted import is preserved.") from exc
         with connection(request.app.state.settings) as db:
@@ -411,6 +425,7 @@ def score(
                 (timestamp, timestamp, model.version, campaign, owner),
             ).fetchone()
             campaigns.audit(db, owner, "campaign_scored", campaign, timestamp)
+            monitoring.save(db, current, drift, timestamp)
             assert result is not None
             output = campaigns.summary(result)
             idempotency.save(db, owner, operation, key, body, output, timestamp)
@@ -442,7 +457,7 @@ def ranking(
     owner = session["owner_id"]
     with connection(request.app.state.settings) as db:
         row = campaigns.get(db, owner, campaign)
-        if row["state"] != "Scored":
+        if row["state"] not in RANKED_STATES or row["model_version"] is None:
             raise HTTPException(409, "The current campaign has no ranking.")
         binding = {
             "owner": str(owner),
@@ -492,7 +507,8 @@ def export(campaign: UUID, request: Request, session: Row = Depends(member)) -> 
         ).fetchone()
         if not row:
             raise HTTPException(404, "Campaign is unavailable.")
-        if row["state"] != "Scored":
+        ensure_available(row, now(request))
+        if row["state"] not in RANKED_STATES or row["model_version"] is None:
             raise HTTPException(409, "The current campaign has no ranking.")
         campaigns.audit(db, owner, "ranking_exported", campaign, now(request))
         cursor = db.cursor(name="ranking_export")

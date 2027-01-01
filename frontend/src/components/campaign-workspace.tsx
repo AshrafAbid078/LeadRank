@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import CampaignForm from "@/components/campaign-form";
+import CallingEstimates from "@/components/calling-estimates";
 import { api, mutate, session } from "@/lib/api";
 import {
   campaignFromWire,
@@ -79,7 +80,7 @@ export default function CampaignWorkspace({
   }, [id]);
 
   useEffect(() => {
-    if (view !== "ranking" || campaign?.state !== "Scored") return;
+    if (view !== "ranking" || !campaign?.modelVersion) return;
     api<Page<RankingWire>>("/campaigns/" + id + "/ranking")
       .then((page) => {
         setRanking(page.items.map(rankingFromWire));
@@ -90,7 +91,7 @@ export default function CampaignWorkspace({
           error instanceof Error ? error.message : "Could not load ranking.",
         ),
       );
-  }, [id, campaign?.revision, campaign?.state, view]);
+  }, [id, campaign?.revision, campaign?.modelVersion, view]);
 
   async function act(operation: string, body: unknown, method = "POST") {
     if (!campaign) return;
@@ -209,6 +210,9 @@ export default function CampaignWorkspace({
         <h1>Campaign</h1>
         <p role="status">{message}</p>
         <Link href="/campaigns">Back to campaigns</Link>
+        <p>
+          <Link href="/simulator">Open saved scenarios</Link>
+        </p>
       </main>
     );
   const preview = campaign.importPreview;
@@ -257,10 +261,23 @@ export default function CampaignWorkspace({
         >
           Ranking
         </Link>
+        {!campaign.demo && campaign.modelVersion && (
+          <>
+            <Link href={path + "/daily-calls"}>Daily calls</Link>
+            <Link href={path + "/outcomes"}>Outcomes</Link>
+            <Link href={path + "/monitoring"}>Monitoring and reports</Link>
+          </>
+        )}
       </nav>
+      {campaign.modelVersion && (
+        <Link href={"/simulator?campaign_id=" + id}>Open simulator</Link>
+      )}
       <p role="status" className="status-message">
         {message}
       </p>
+      {view === "overview" && !campaign.demo && campaign.modelVersion && (
+        <CallingEstimates campaignId={id} revision={campaign.revision} />
+      )}
       <button
         type="button"
         className="secondary"
@@ -332,13 +349,27 @@ export default function CampaignWorkspace({
               <p>
                 Ranking is ready.{" "}
                 <Link href={path + "/ranking"}>View ranked leads</Link>.
-                Activation and daily planning follow in P7.
+                Activate the campaign to begin daily calling.
               </p>
             )}
             {campaign.state === "Archived" && (
               <p>
                 This archived campaign is read-only. You can duplicate settings
                 into a new Draft.
+              </p>
+            )}
+            {campaign.completionReason && (
+              <p className="notice">
+                Completed: {campaign.completionReason.replaceAll("_", " ")}.
+                Existing calls can still settle. Corrections do not reopen
+                calling.
+              </p>
+            )}
+            {["Active", "Paused", "Completed"].includes(campaign.state) && (
+              <p>
+                Campaign-local date {campaign.localDate}.{" "}
+                <Link href={path + "/daily-calls"}>Open daily calls</Link> to
+                review assignments, outcomes and the budget ledger.
               </p>
             )}
             {preview && (
@@ -372,6 +403,55 @@ export default function CampaignWorkspace({
             <section className="panel">
               <h2>Campaign actions</h2>
               <div className="toolbar">
+                {campaign.allowedActions.includes("activate") && (
+                  <button
+                    className="primary"
+                    disabled={pending}
+                    onClick={() =>
+                      void act("/transitions", { target: "Active" })
+                    }
+                  >
+                    Activate campaign
+                  </button>
+                )}
+                {campaign.allowedActions.includes("pause") && (
+                  <button
+                    className="secondary"
+                    disabled={pending}
+                    onClick={() =>
+                      void act("/transitions", { target: "Paused" })
+                    }
+                  >
+                    Pause campaign
+                  </button>
+                )}
+                {campaign.allowedActions.includes("resume") && (
+                  <button
+                    className="primary"
+                    disabled={pending}
+                    onClick={() =>
+                      void act("/transitions", { target: "Active" })
+                    }
+                  >
+                    Resume campaign
+                  </button>
+                )}
+                {campaign.allowedActions.includes("complete") && (
+                  <button
+                    className="secondary"
+                    disabled={pending}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Stop new calling permanently? Existing held calls can still settle or be released.",
+                        )
+                      )
+                        void act("/transitions", { target: "Completed" });
+                    }}
+                  >
+                    Complete campaign
+                  </button>
+                )}
                 <button
                   className="secondary"
                   disabled={pending}
@@ -407,28 +487,30 @@ export default function CampaignWorkspace({
                   </button>
                 )}
               </div>
-              <details>
-                <summary>Delete campaign</summary>
-                <p>
-                  This permanently removes the campaign, imported leads and
-                  ranking from the live database.
-                </p>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void act("", { confirmation: "DELETE" }, "DELETE");
-                  }}
-                  className="delete-form"
-                >
-                  <label>
-                    Type DELETE to confirm
-                    <input required pattern="DELETE" autoComplete="off" />
-                  </label>
-                  <button className="danger" disabled={pending}>
-                    Delete campaign permanently
-                  </button>
-                </form>
-              </details>
+              {campaign.allowedActions.includes("delete") && (
+                <details>
+                  <summary>Delete campaign</summary>
+                  <p>
+                    This permanently removes the campaign, imported leads and
+                    ranking from the live database.
+                  </p>
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void act("", { confirmation: "DELETE" }, "DELETE");
+                    }}
+                    className="delete-form"
+                  >
+                    <label>
+                      Type DELETE to confirm
+                      <input required pattern="DELETE" autoComplete="off" />
+                    </label>
+                    <button className="danger" disabled={pending}>
+                      Delete campaign permanently
+                    </button>
+                  </form>
+                </details>
+              )}
             </section>
           )}
         </>
@@ -596,7 +678,7 @@ export default function CampaignWorkspace({
       )}
 
       {view === "ranking" &&
-        (campaign.state === "Scored" ? (
+        (campaign.modelVersion ? (
           <section className="panel">
             <div className="page-heading">
               <h2>Ranked leads</h2>
@@ -655,7 +737,11 @@ export default function CampaignWorkspace({
                   {ranking.map((row) => (
                     <tr key={row.leadId}>
                       <td>{row.rank}</td>
-                      <td>{row.customerId}</td>
+                      <td>
+                        <Link href={path + "/leads/" + row.leadId}>
+                          {row.customerId}
+                        </Link>
+                      </td>
                       <td>{row.rawScore.toFixed(6)}</td>
                       <td>
                         {new Intl.NumberFormat("en", {
