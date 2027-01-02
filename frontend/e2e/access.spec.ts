@@ -16,6 +16,12 @@ test("signup, session rotation, logout, login and deletion work through the prox
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText(email, { exact: true })).toBeVisible();
 
+  await page.goto("/");
+  await page.getByRole("button", { name: "Explore demo", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.getByRole("link", { name: "Your account", exact: true }).click();
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
+
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.goto("/account");
@@ -41,6 +47,8 @@ test("demo is restricted and forgot password acknowledges any address", async ({
 }) => {
   await page.goto("/sign-in");
   await page.getByRole("button", { name: "Explore demo" }).click();
+  await expect(page).toHaveURL(/\/campaigns\/[^/]+\/ranking$/);
+  await page.getByRole("link", { name: "Your account", exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText("Demo session.", { exact: false })).toBeVisible();
   await expect(page.getByText("Delete account", { exact: true })).toHaveCount(

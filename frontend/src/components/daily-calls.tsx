@@ -413,6 +413,11 @@ export default function DailyCalls({
         <div>
           <p className="eyebrow">{campaign?.name ?? "Campaign"}</p>
           <h1>{mode === "outcomes" ? "Outcomes" : "Daily calls"}</h1>
+          <p className="muted">
+            {mode === "outcomes"
+              ? "Record results or review corrections for a list date."
+              : "Review today’s assignments and how much budget is available."}
+          </p>
         </div>
         {campaign && <span className="badge">{campaign.state}</span>}
       </div>
@@ -447,20 +452,23 @@ export default function DailyCalls({
             </p>
           )}
           <div
-            className="campaign-grid summary-grid"
+            className="balance-grid summary-grid"
             aria-label="Campaign balances"
           >
             <section className="panel">
               <h2>Remaining</h2>
               <p className="stat">{money(campaign.remainingMinor)}</p>
+              <p className="muted">Available for more calls</p>
             </section>
             <section className="panel">
               <h2>Reserved</h2>
               <p className="stat">{money(campaign.reservedMinor)}</p>
+              <p className="muted">Set aside for open assignments</p>
             </section>
             <section className="panel">
               <h2>Spent</h2>
               <p className="stat">{money(campaign.spentMinor)}</p>
+              <p className="muted">Charged for settled calls</p>
             </section>
           </div>
           <p className="muted">
@@ -531,7 +539,7 @@ export default function DailyCalls({
                   </p>
                 </div>
                 <a
-                  className="primary"
+                  className="secondary"
                   href={
                     "/api/v1" +
                     path +
@@ -549,24 +557,42 @@ export default function DailyCalls({
                 aria-label="Daily assignments"
                 tabIndex={0}
               >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Slot / rank</th>
-                      <th>Customer ID</th>
-                      <th>Attempt</th>
-                      <th>Outcome</th>
-                      <th>Charge (BDT)</th>
-                      <th>Actions</th>
+                <table className="assignment-table" role="table">
+                  <thead role="rowgroup">
+                    <tr role="row">
+                      <th scope="col" role="columnheader">
+                        Slot / rank
+                      </th>
+                      <th scope="col" role="columnheader">
+                        Customer ID
+                      </th>
+                      <th scope="col" role="columnheader">
+                        Attempt
+                      </th>
+                      <th scope="col" role="columnheader">
+                        Outcome
+                      </th>
+                      <th scope="col" role="columnheader">
+                        Charge (BDT)
+                      </th>
+                      <th scope="col" role="columnheader">
+                        Actions
+                      </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody role="rowgroup">
                     {daily.items.map((item) => (
-                      <tr key={item.id}>
-                        <td>
+                      <tr key={item.id} role="row">
+                        <td role="cell">
+                          <span className="assignment-label" aria-hidden="true">
+                            Slot / rank
+                          </span>
                           {item.slot} / {item.rank}
                         </td>
-                        <td>
+                        <td role="cell">
+                          <span className="assignment-label" aria-hidden="true">
+                            Customer ID
+                          </span>
                           {item.customerId}
                           {item.historyWarning && (
                             <p className="notice">
@@ -576,22 +602,33 @@ export default function DailyCalls({
                             </p>
                           )}
                         </td>
-                        <td>
+                        <td role="cell">
+                          <span className="assignment-label" aria-hidden="true">
+                            Attempt
+                          </span>
                           Sequence {item.sequence}
                           <br />
                           Used {item.usedAttempts} / {campaign.maxAttempts}
                           <br />
                           Revision {item.revision}
                         </td>
-                        <td>
+                        <td role="cell">
+                          <span className="assignment-label" aria-hidden="true">
+                            Outcome
+                          </span>
                           {item.outcome
                             ? outcomeNames[item.outcome]
                             : "Pending"}
                           <br />
                           {item.occurredOn ?? item.listedOn}
                         </td>
-                        <td>{money(item.chargeMinor)}</td>
-                        <td>
+                        <td role="cell">
+                          <span className="assignment-label" aria-hidden="true">
+                            Charge
+                          </span>
+                          {money(item.chargeMinor)}
+                        </td>
+                        <td role="cell" className="assignment-actions">
                           <OutcomeEditor
                             key={item.id + ":" + item.revision}
                             item={item}

@@ -243,6 +243,41 @@ export type ModelOverviewWire = {
   };
   evaluation: { available: boolean; reason?: string; data?: unknown };
 };
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function publishedRankingSummary(data: unknown, version: string) {
+  const evidence = asRecord(data);
+  if (evidence?.version !== version || evidence.synthetic === true) return null;
+  const model = asRecord(asRecord(evidence.models)?.frozen_model);
+  const summary = asRecord(model?.primary_summary);
+  const baseline = asRecord(evidence.random_permutations)?.expected_macro;
+  const toRate = (value: unknown) =>
+    typeof value === "number" && value >= 0 && value <= 1 ? value : null;
+  const mean = toRate(summary?.mean);
+  const min = toRate(summary?.min);
+  const max = toRate(summary?.max);
+  const random = toRate(baseline);
+  const groups = summary?.groups;
+  if (
+    mean === null ||
+    min === null ||
+    max === null ||
+    random === null ||
+    typeof groups !== "number" ||
+    !Number.isInteger(groups) ||
+    groups <= 0 ||
+    min > mean ||
+    mean > max
+  )
+    return null;
+  return { mean, min, max, random, groups };
+}
+
 export function modelOverviewFromWire(row: ModelOverviewWire) {
   const global = row.global_shap;
   return {
@@ -263,6 +298,10 @@ export function modelOverviewFromWire(row: ModelOverviewWire) {
         .sort((a, b) => b.value - a.value),
     },
     evaluation: row.evaluation,
+    rankingSummary: row.evaluation.available
+      ? publishedRankingSummary(row.evaluation.data, row.model_version)
+      : null,
+    syntheticEvidence: asRecord(row.evaluation.data)?.synthetic === true,
   };
 }
 export type DocumentWire = {

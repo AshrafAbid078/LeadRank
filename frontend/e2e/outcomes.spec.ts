@@ -118,6 +118,21 @@ test("daily calling settles holds, corrects charges, imports outcomes and reconc
     ),
   ).toBeVisible();
 
+  const desktop = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: 800 });
+  const mobileFirst = assignments.locator("tbody tr").first();
+  await mobileFirst
+    .getByRole("button", { name: "Correct outcome", exact: true })
+    .click();
+  await expect(
+    mobileFirst.getByLabel("Outcome", { exact: true }),
+  ).toBeVisible();
+  const tableFits = await assignments.evaluate(
+    (region) => region.scrollWidth <= region.clientWidth,
+  );
+  expect(tableFits).toBe(true);
+  await page.setViewportSize(desktop);
+
   const response = await page.request.get(
     "/api/v1" + base + "/daily-lists/" + day,
   );

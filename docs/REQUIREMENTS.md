@@ -1,11 +1,12 @@
-# LeadRank: Requirements (v0.2, approved)
+# LeadRank requirements
+
+**Approved baseline v0.2** · This document defines product scope. See [project status](PROJECT_PLAN.md) for implementation evidence and [release gates](RELEASE_NOTES.md#outstanding-gates) for outstanding checks.
 
 ## 1. Goal and principles
 A bank marketing team has more leads than it can call. LeadRank ranks leads by subscription propensity and turns the ranking into a daily call plan within budget and capacity.
 
-- ML quality first, with a professional full-stack product experience.
-- Mainly a portfolio project, built so that a real team could pilot it after its own data validation and compliance review.
-- Full scope, no deadline.
+- Prioritize measurable model quality and a usable end-to-end campaign workflow.
+- A real pilot requires local data validation and compliance review.
 - **Propensity is not causal impact.** The score estimates how likely a lead was to subscribe in historical campaigns. It does not show that the call causes the subscription. Every financial figure is labelled "scenario estimate".
 
 ## 2. Users and access
@@ -164,6 +165,9 @@ No response and failed calls are not negatives. No automatic retraining.
 - Audit log records who, action, object ID and time for sign-in, upload, scoring, state changes, outcome corrections, exports and deletions. It holds no lead attributes, customer IDs, passwords or tokens, and users cannot edit it.
 
 ## 13. Deployment
+
+These are target environments. See [deployment verification](SYSTEM_ARCHITECTURE.md#deployment) for the release procedure.
+
 - Next.js on Vercel, FastAPI on Render, PostgreSQL on Neon.
 - Training is offline; the API loads one saved model.
 - No Docker, Redis, Celery, Kubernetes or automatic retraining.
@@ -185,4 +189,4 @@ Phone system integration, A/B testing, uplift modelling, multiple organisations,
 ## 16. Open items
 - **A4** Data kept 90 days after completion; audit log 180 days.
 - **A5** Pausing does not extend the end date.
-- **A6** No domain yet: the reset flow is built in full, but email reaches only the project owner's address until a domain is verified.
+- **A6** Until a domain is verified, restrict real reset delivery to the project owner’s address. Provider delivery remains unverified.

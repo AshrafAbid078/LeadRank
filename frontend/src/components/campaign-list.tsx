@@ -78,6 +78,9 @@ export default function CampaignList() {
         <div>
           <p className="eyebrow">Workspace</p>
           <h1>Campaigns</h1>
+          <p className="muted">
+            Open a campaign to review its leads, call plan or outcomes.
+          </p>
         </div>
         {!demo && (
           <Link className="primary" href="/campaigns/new">
@@ -115,16 +118,28 @@ export default function CampaignList() {
       <div className="campaign-grid">
         {items.map((item) => (
           <article className="panel" key={item.id}>
-            <span className="badge">{item.state}</span>
-            <h2>
-              <Link href={"/campaigns/" + item.id}>{item.name}</Link>
-            </h2>
+            <div className="page-heading">
+              <h2>
+                <Link href={"/campaigns/" + item.id}>{item.name}</Link>
+              </h2>
+              <span className="badge">{item.state}</span>
+            </div>
             <p>
               {item.startDate} · {item.durationDays} days
             </p>
             <p className="muted">{item.timeZone}</p>
             <p>Budget {money(item.budgetMinor)} · Scenario estimate</p>
             <p>{item.dailyCapacity} calls per day</p>
+            <Link
+              className="secondary"
+              href={
+                "/campaigns/" +
+                item.id +
+                (item.modelVersion ? "/ranking" : "/upload")
+              }
+            >
+              {item.modelVersion ? "View ranking" : "Review upload"}
+            </Link>
           </article>
         ))}
       </div>

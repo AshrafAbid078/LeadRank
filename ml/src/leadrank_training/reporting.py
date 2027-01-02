@@ -38,7 +38,7 @@ def publish_p4(root: Path) -> None:
     p2_diff = frozen["paired_vs_p2_logistic_a"]
     evaluation = f"""# P4 final model evaluation
 
-One frozen evaluation completed at {final["completed_utc"]}. The owner requested full P4. The final access marker and completion receipt are stored with the private holdout outside the repository. The evaluator created its exclusive marker before opening the final CSV. Subsequent execution is rejected. Publication and notebook execution use these saved aggregates.
+One frozen evaluation completed at {final["completed_utc"]}. The final access marker and completion receipt are stored with the private holdout outside the repository. The evaluator created its exclusive marker before opening the final CSV. Subsequent execution is rejected. Publication and notebook execution use these saved aggregates.
 
 ## Final cohort and primary result
 
@@ -66,7 +66,7 @@ The probability sum over all final rows is {expected_total:.1f}, versus {final["
 
 ## Evidence
 
-The complete calibration-bin table, all K metrics, robustness groups and random permutation summaries are in artifacts/experiments/p4-final/metrics.json. The evaluation records the selected artifact digest, evaluator digest, split, configuration, environment and seed. Frozen input and selection are in the [P3 report](MODEL_IMPROVEMENT_REPORT.md). The [P4 notebook](../ml/notebooks/p4_final_evaluation.ipynb) visualizes the saved result.
+The private aggregate file `artifacts/experiments/p4-final/metrics.json` contains the calibration bins, all K metrics, robustness groups and random permutation summaries. The evaluation records the selected artifact digest, evaluator digest, split, configuration, environment and seed. Frozen input and selection are in the [P3 report](MODEL_IMPROVEMENT_REPORT.md). The [P4 notebook](../ml/notebooks/p4_final_evaluation.ipynb) visualizes the saved result.
 
 Final metrics SHA-256 {sha256(final_path.read_bytes())}.
 """
@@ -98,7 +98,7 @@ The portable JSON artifact is {rehearsal["artifact_bytes"]:,} bytes, verified by
 
 ## Local resource rehearsal
 
-With the FastAPI app loaded, the warm 10,000-row CSV parse, score, rank and JSON serialization runs took {", ".join(f"{run['total_seconds']:.3f}" for run in benchmark["warm_10k"])} seconds. The 50,000-row path overlapped with an individual explanation. Process peak was {benchmark["peak_process_bytes"] / 1024**2:.1f} MiB on the Windows development machine. Database writes, network upload and hosted runtime measurements follow with the application and release phases.
+With the FastAPI app loaded, the warm 10,000-row CSV parse, score, rank and JSON serialization runs took {", ".join(f"{run['total_seconds']:.3f}" for run in benchmark["warm_10k"])} seconds. The 50,000-row path overlapped with an individual explanation. Process peak was {benchmark["peak_process_bytes"] / 1024**2:.1f} MiB on the Windows development machine. This benchmark excludes database writes and network transfer. See the [release measurements](RELEASE_NOTES.md#observed-local-evidence) for the complete local request path. Hosted performance remains unverified.
 
 Artifact SHA-256 {rehearsal["artifact_sha256"]}. Rehearsal checked all 35,009 development rows for numerical parity, exact ordering and 512 explanation reconstructions. A rollback requires retaining a prior reviewed artifact and its matching version.
 """

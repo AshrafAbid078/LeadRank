@@ -1,12 +1,12 @@
 # Local release candidate 0.1.0-rc.1
 
-Prepared on 2 January 2027, Asia/Dhaka. This candidate completes P10's local implementation and verification scope. The owner deferred cloud preview and deployment. The hosted release gate and milestone M4 remain open under requirements §15.6. The local rehearsal preceded the P7–P10 commit and used no production migration or real email delivery.
+2 January 2027 · Local verification on Windows. Hosted acceptance under [requirements §15.6](REQUIREMENTS.md#15-acceptance-criteria) remains open. The archived candidate predates the [interface redesign](TEST_PLAN.md#portfolio-frontend-evidence). Rebuild and verify the intended revision before deployment.
 
 ## Compatibility and contents
 
 | Item | Candidate |
 |---|---|
-| Source | Base commit `efbf6cc` plus the reviewed local working tree; exact per-file digests in the package manifest |
+| Source | Base `efbf6cc` plus the P7–P10 working tree. The package manifest identifies the exact files tested. |
 | API release | `0.1.0-rc.1` |
 | Database head | `0006_release`, additive over P9 `0005_analytics` |
 | Frozen model | `leadrank-v1` |
@@ -42,11 +42,11 @@ The package rehearsal migrates an isolated schema, starts the extracted candidat
 
 ## Reproduction and recovery target
 
-Use the [local setup and launch commands](../README.md#local-development), then run the [release commands](../README.md#local-release-review). The package directory contains `source.zip`, `model.zip`, `manifest.json` and `recovery.json`. Its manifest binds each archive member, both ZIP hashes, release/schema/model versions and the uncommitted base source. Environment files, ignored customer data, runtime logs and final labels are excluded. Keep the verified directory unchanged; use a new `--output` directory when making another candidate.
+Follow the [local setup](../README.md#local-development), select the [evaluated model](DEVELOPMENT.md#choose-a-model) in place of the synthetic launcher, then run the [release commands](DEVELOPMENT.md#local-release-review). The package directory contains `source.zip`, `model.zip`, `manifest.json` and `recovery.json`. Its manifest binds each archive member, both ZIP hashes, release/schema/model versions and the source snapshot. Environment files, ignored customer data, runtime logs and final labels are excluded. Keep the verified directory unchanged; use a new `--output` directory when making another candidate.
 
-The verified rc.1 source/model pair with schema 0006 retained is the first retention-compatible local recovery target. Pre-P10 application code lacks expired-read enforcement and must not serve a database after retention cleanup has begun. The ignored `pre-p10-source.zip` is a forensic snapshot, not a safe serving rollback target. There is no earlier production release with verified retention compatibility.
+The verified rc.1 source/model pair with schema 0006 retained is the first retention-compatible local recovery target. Pre-P10 application code lacks expired-read enforcement and must not serve a database after retention cleanup has begun. There is no earlier production release with verified retention compatibility.
 
-For an owner-authorized future application recovery:
+### Application recovery
 
 1. Stop new application writes and keep the current database; do not overwrite newer outcomes with an old database snapshot.
 2. Verify archive hashes and per-member checksums against the preserved manifest. Restore the exact compatible source and model together into a separate directory. Reuse only reviewed secret configuration outside the archives. `release_package.unpack` demonstrates checked extraction in the local rehearsal.
@@ -54,13 +54,13 @@ For an owner-authorized future application recovery:
 4. Start the API through `scripts.serve_api`, then the compatible production frontend through `npm run start`. Refuse traffic if readiness, ownership, ledger reconciliation or expired-read checks fail.
 5. Run the synthetic acceptance path, verify stored rankings/reports/saved scenarios and record the actual target/evidence before reopening writes. A database restore, host switch or deployment still needs the owner's direction and its own verification.
 
-The automated rehearsal reused the existing locked local Python environment and library paths. A clean-machine dependency installation and cloud service remain unverified. The package manifest identifies the exact files tested before the subsequent documentation changes.
+The package rehearsal reused the locked local Python environment. A later [source installation check](TEST_PLAN.md#repository-verification) used a new environment on the same machine with a synthetic model. Recovery on another host remains unverified.
 
 ## Outstanding gates
 
 | Gate | Current status and consequence |
 |---|---|
-| Hosted deployment / §15.6 | Excluded by owner for now. No cloud preview, provider account or payment is needed to review this local candidate |
+| Hosted deployment / §15.6 | Pending. No public URL or deployed acceptance evidence is available. |
 | D09/K01 hosted upload/export | Local limits pass. Real hosted request/body/response limits remain unverified; choose and test transport before deployment |
 | A6/K06 real reset email | Local outbox and provider mock pass. Sender/domain setup and controlled owner-inbox delivery remain unverified |
 | D12 and A4/A5 | Existing retention/pause implementation defaults are preserved; owner review of open policy items remains required before hosted release |
@@ -69,4 +69,4 @@ The automated rehearsal reused the existing locked local Python environment and 
 | Wider accessibility/PDF/browser review | Chromium flows, keyboard/mobile checks, 200% text sizing and strict pypdf parsing ran. Other assistive technologies, browser engines and desktop PDF applications were not tested |
 | Model limits | Existing calibration drift, selected outcome cohorts and lack of Bangladesh validation remain in the model card. Local workflow/load fixtures add no accuracy evidence |
 
-The [portfolio frontend proposal](DESIGN.md#portfolio-walkthrough) is pending review. Deployment and email delivery remain deferred.
+The [redesigned interface](DESIGN.md#portfolio-walkthrough) uses the same API, schema and model. Its [browser results](TEST_PLAN.md#portfolio-frontend-evidence) are separate from the packaged candidate.

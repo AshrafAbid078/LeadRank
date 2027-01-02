@@ -6,6 +6,10 @@ import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 
 import { mutate } from "@/lib/api";
+import Brand from "@/components/brand";
+import DemoStart from "@/components/demo-start";
+import { useThemePreference } from "@/lib/theme-preference";
+import { useHydrated } from "@/lib/hydrated";
 
 type Mode = "sign-in" | "sign-up" | "forgot-password" | "reset-password";
 const headings: Record<Mode, string> = {
@@ -20,11 +24,17 @@ const paths: Record<Mode, string> = {
   "forgot-password": "forgot",
   "reset-password": "reset",
 };
-const inputStyle =
-  "mt-2 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 focus:border-teal-700 focus:outline-2 focus:outline-teal-700";
+const description: Record<Mode, string> = {
+  "sign-in": "Open your campaigns and continue planning calls.",
+  "sign-up": "Create a workspace to score leads and track call outcomes.",
+  "forgot-password": "Enter the email address associated with your account.",
+  "reset-password": "Choose a new password for your LeadRank account.",
+};
 
 export default function AuthForm({ mode }: { mode: Mode }) {
   const token = useRef("");
+  const [dark, toggleTheme] = useThemePreference();
+  const hydrated = useHydrated();
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
@@ -68,97 +78,90 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     }
   }
 
-  async function demo() {
-    setPending(true);
-    try {
-      await mutate("/auth/demo");
-      router.push("/account");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Please try again.");
-      setPending(false);
-    }
-  }
-
   return (
-    <main className="mx-auto max-w-md px-6 py-16">
-      <Link href="/" className="font-semibold text-teal-800">
-        LeadRank
-      </Link>
-      <h1 className="mt-8 text-3xl font-semibold tracking-tight">
-        {headings[mode]}
-      </h1>
-      <form onSubmit={submit} className="mt-8 space-y-5">
-        {mode !== "reset-password" && (
-          <label className="block text-sm font-medium">
-            Email
-            <input
-              className={inputStyle}
-              type="email"
-              name="email"
-              required
-              maxLength={254}
-              autoComplete="email"
-            />
-          </label>
-        )}
-        {mode !== "forgot-password" && (
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium">
-              {mode === "reset-password" ? "New password" : "Password"}
-            </label>
-            <input
-              id="password"
-              aria-describedby="password-help"
-              className={inputStyle}
-              type="password"
-              name="password"
-              required
-              minLength={12}
-              maxLength={128}
-              autoComplete={
-                mode === "sign-in" ? "current-password" : "new-password"
-              }
-            />
-            <span
-              id="password-help"
-              className="mt-2 block text-xs text-slate-600"
-            >
-              Use at least 12 characters.
-            </span>
-          </div>
-        )}
-        <button
-          className="w-full rounded-lg bg-teal-800 px-4 py-3 font-medium text-white disabled:opacity-50"
-          disabled={pending}
-        >
-          {pending ? "Please wait…" : headings[mode]}
-        </button>
-      </form>
-      <p role="status" className="mt-5 text-sm text-slate-700">
-        {message}
-      </p>
-      <nav
-        aria-label="Account options"
-        className="mt-6 flex flex-wrap gap-4 text-sm text-teal-800 underline"
-      >
-        {mode !== "sign-in" && <Link href="/sign-in">Sign in</Link>}
-        {mode === "sign-in" && (
-          <>
-            <Link href="/sign-up">Create account</Link>
-            <Link href="/forgot-password">Forgot password?</Link>
-          </>
-        )}
-      </nav>
-      {mode === "sign-in" && (
+    <div className="auth-surface" data-theme={dark ? "dark" : "light"}>
+      <main className="auth-layout">
+        <Brand />
+        <div className="auth-grid">
+          <aside className="auth-story">
+            <p className="eyebrow">Campaign workspace</p>
+            <h2>Plan the calls your team can afford.</h2>
+            <p>
+              Rank anonymous leads, review the reasons behind each score and
+              track outcomes in one workspace.
+            </p>
+          </aside>
+          <section className="panel">
+            <h1>{headings[mode]}</h1>
+            <p className="muted mt-2">{description[mode]}</p>
+            <form method="post" onSubmit={submit}>
+              {mode !== "reset-password" && (
+                <label className="block text-sm font-medium">
+                  Email
+                  <input
+                    type="email"
+                    disabled={!hydrated}
+                    name="email"
+                    required
+                    maxLength={254}
+                    autoComplete="email"
+                  />
+                </label>
+              )}
+              {mode !== "forgot-password" && (
+                <div>
+                  <label
+                    htmlFor="password"
+                    className="block text-sm font-medium"
+                  >
+                    {mode === "reset-password" ? "New password" : "Password"}
+                  </label>
+                  <input
+                    id="password"
+                    aria-describedby="password-help"
+                    type="password"
+                    disabled={!hydrated}
+                    name="password"
+                    required
+                    minLength={12}
+                    maxLength={128}
+                    autoComplete={
+                      mode === "sign-in" ? "current-password" : "new-password"
+                    }
+                  />
+                  <span id="password-help" className="muted mt-2 block text-sm">
+                    Use at least 12 characters.
+                  </span>
+                </div>
+              )}
+              <button className="primary" disabled={pending || !hydrated}>
+                {pending ? "Please wait…" : headings[mode]}
+              </button>
+            </form>
+            <p role="status" className="muted text-sm">
+              {message}
+            </p>
+            <nav aria-label="Account options" className="auth-nav">
+              {mode !== "sign-in" && <Link href="/sign-in">Sign in</Link>}
+              {mode === "sign-in" && (
+                <>
+                  <Link href="/sign-up">Create account</Link>
+                  <Link href="/forgot-password">Forgot password?</Link>
+                </>
+              )}
+            </nav>
+            {mode === "sign-in" && <DemoStart className="secondary" />}
+          </section>
+        </div>
         <button
           type="button"
-          onClick={demo}
-          disabled={pending}
-          className="mt-6 w-full rounded-lg border border-slate-300 px-4 py-3 disabled:opacity-50"
+          className="secondary auth-theme"
+          onClick={toggleTheme}
+          aria-pressed={dark}
         >
-          Explore demo
+          {dark ? "Light mode" : "Dark mode"}
         </button>
-      )}
-    </main>
+      </main>
+    </div>
   );
 }

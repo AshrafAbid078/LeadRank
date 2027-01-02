@@ -66,36 +66,36 @@ export default function Account() {
   }
 
   return (
-    <main className="mx-auto max-w-xl px-6 py-16">
-      <Link href="/" className="font-semibold text-teal-800">
-        LeadRank
-      </Link>
-      <h1 className="mt-8 text-3xl font-semibold">Your account</h1>
-      <p className="mt-4">
-        <Link href="/campaigns" className="underline">
+    <main>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">Account access</p>
+          <h1>Your account</h1>
+          <p className="muted">Manage your session and account data.</p>
+        </div>
+        <Link href="/campaigns" className="secondary">
           Open campaigns
         </Link>
-      </p>
-      {role === "demo" ? (
-        <p className="mt-5">
-          Demo session. You can explore sample data and unsaved simulations as
-          those features become available.
+      </div>
+      <section className="panel">
+        <h2>Current session</h2>
+        {role === "demo" ? (
+          <p className="mt-5">
+            Demo session. Explore synthetic data and compare plans without
+            saving them.
+          </p>
+        ) : (
+          <p className="mt-5">{email}</p>
+        )}
+        <p role="status" className="mt-4 text-sm">
+          {message}
         </p>
-      ) : (
-        <p className="mt-5">{email}</p>
-      )}
-      <p role="status" className="mt-4 text-sm">
-        {message}
-      </p>
-      <button
-        onClick={logout}
-        disabled={pending}
-        className="mt-6 rounded-lg bg-teal-800 px-5 py-2.5 text-white disabled:opacity-50"
-      >
-        Sign out
-      </button>
+        <button onClick={logout} disabled={pending} className="secondary">
+          Sign out
+        </button>
+      </section>
       {role === "registered" && (
-        <details className="mt-12 border-t border-slate-200 pt-6">
+        <details className="panel">
           <summary className="cursor-pointer font-medium">
             Delete account
           </summary>
@@ -103,7 +103,7 @@ export default function Account() {
             This permanently removes your account and its live data. A minimal
             deletion audit event is retained for up to 180 days.
           </p>
-          <form onSubmit={remove} className="mt-5 space-y-4">
+          <form onSubmit={remove} className="delete-form">
             <label className="block text-sm">
               Current password
               <input
@@ -111,7 +111,6 @@ export default function Account() {
                 name="password"
                 required
                 autoComplete="current-password"
-                className="mt-2 block w-full rounded-lg border p-2"
               />
             </label>
             <label className="block text-sm">
@@ -121,13 +120,9 @@ export default function Account() {
                 required
                 pattern="DELETE"
                 autoComplete="off"
-                className="mt-2 block w-full rounded-lg border p-2"
               />
             </label>
-            <button
-              disabled={pending}
-              className="rounded-lg bg-red-800 px-4 py-2 text-white disabled:opacity-50"
-            >
+            <button disabled={pending} className="danger">
               Delete my account permanently
             </button>
           </form>

@@ -30,6 +30,9 @@ export function RateCards({ rates }: { rates: Report["rates"] }) {
           {rates.finalCustomers} final / {rates.listedCustomers} distinct listed
           customers
         </p>
+        <p className="muted">
+          Coverage shows how much of the list has a final answer.
+        </p>
       </section>
     </div>
   );
@@ -153,7 +156,12 @@ export default function ReportView({ report }: { report: Report }) {
         </ul>
       </section>
       <section className="panel">
-        <h2>Monitoring</h2>
+        <h2>Monitoring · Has the lead mix changed?</h2>
+        <p>
+          Drift compares the campaign’s inputs and estimates with the reference
+          sample. A change is a prompt to review the data, not a direct measure
+          of model accuracy.
+        </p>
         <p>
           Eligible scored population: {report.monitoring.sampleSize} · Measured{" "}
           {new Date(report.monitoring.measuredAt).toLocaleString()}
@@ -191,8 +199,8 @@ export default function ReportView({ report }: { report: Report }) {
                 caption={item.field + " distribution"}
                 rows={item.bins.map((bin) => ({
                   label: bin.label,
-                  value: bin.currentShare ?? 0,
-                  reference: bin.referenceShare ?? 0,
+                  value: bin.currentShare,
+                  reference: bin.referenceShare,
                 }))}
               />
               <details>

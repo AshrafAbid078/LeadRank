@@ -1,6 +1,6 @@
 # P3 model improvement report
 
-P3.1–P3.3 · Development evidence and frozen candidate · [P2 baselines](EXPERIMENT_REPORT.md) · [English Jupyter notebook](../ml/notebooks/p3_model_improvement.ipynb)
+P3.1–P3.3 · Development evidence and frozen candidate · [P2 baselines](EXPERIMENT_REPORT.md) · [Jupyter notebook](../ml/notebooks/p3_model_improvement.ipynb)
 
 ## Development result
 
@@ -15,7 +15,7 @@ Selected Logistic Regression with the eight fields in Set A minus `age` and `mar
 | Whole-partition ROC-AUC | 0.5560 | 0.5658 | +0.0098 |
 | Whole-partition average precision | 0.1526 | 0.1518 | −0.0008 |
 
-The ranking gain over P2 is small and varies by batch. The paired descriptive 95% bootstrap interval for the Precision@100 difference is −1.67 to +2.67 percentage points. P3 trails P2 at the 500-row and 2,000-row sensitivity settings, at 14.50% vs 16.17% and 22.67% vs 23.67% respectively. On the whole partition, P3's Precision@100 is 36% vs 35% for P2. The clearest development gain is probability quality. Final test outcomes are reserved for P4.2.
+The ranking gain over P2 is small and varies by batch. The paired descriptive 95% bootstrap interval for the Precision@100 difference is −1.67 to +2.67 percentage points. P3 trails P2 at the 500-row and 2,000-row sensitivity settings, at 14.50% vs 16.17% and 22.67% vs 23.67% respectively. On the whole partition, P3's Precision@100 is 36% vs 35% for P2. The clearest development gain is probability quality. Selection used no final outcomes.
 
 | Complete validation batch | Random expectation | P2 Logistic A | Frozen P3 candidate |
 |---:|---:|---:|---:|
@@ -73,11 +73,11 @@ The 60+ group accounts for about 1.7% of these rows and is the largest remaining
 
 ## Frozen candidate and reproduction
 
-Version `leadrank-p3-v1` was serialized and reloaded using the local artifact produced by the training process. The refitted and reloaded candidate reproduced the validation ranking and probability metrics exactly. P4 can rehearse this artifact before final test access.
+Version `leadrank-p3-v1` was serialized and reloaded using the local artifact produced by the training process. The refitted and reloaded candidate reproduced the validation ranking and probability metrics exactly. The [serving rehearsal](MODEL_CARD.md#local-resource-rehearsal) checked parity before the single [final evaluation](MODEL_EVALUATION.md).
 
 - Candidate fingerprint SHA-256 `9251d491dc2b9cf8266525a906b3d5b0b97e7d9cd157d61752c925d67c6ac30c`
 - Local run directory `artifacts/experiments/p3-models/` contains `candidate.pkl`, `freeze.json`, `metrics.json`, and `run.json`. Aggregates, versions and hashes are sufficient to inspect the run. Keep the serialized candidate in trusted local storage.
-- Local run time about 4 minutes 42 seconds and peak working set about 348 MiB. This measures offline search, including tree models. The serving benchmark follows in P4.
+- Local run time about 4 minutes 42 seconds and peak working set about 348 MiB. This measures offline search, including tree models. Serving measurements appear in the model card.
 - Python 3.12.10, scikit-learn 1.8.0, XGBoost 3.0.5 and CatBoost 1.2.10. Windows blocked the newer XGBoost wheel's native DLL. The pinned official build passed fitting. The notebook and model training dependencies are separate optional ML groups.
 
 Run from the repository root after P1 and P2. Use a fresh output directory to replay on a machine that already has P3 results.

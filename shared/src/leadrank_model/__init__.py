@@ -1,1 +1,1 @@
-# ট্রেনিং ও সার্ভিংয়ের জন্য সাধারণ মডেল লাইব্রেরির প্রকাশ্য ইন্টারফেস নির্ধারণ করবে।
+"""Shared feature transformations and model inference."""

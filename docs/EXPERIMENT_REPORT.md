@@ -1,6 +1,6 @@
 # P2 baseline experiment report
 
-P2.1–P2.3 · Verified development results for the Random and Logistic Regression baselines. The final test CSV remains reserved for P4.2. [Frozen split manifest](../ml/configs/split-manifest.json) · [English Jupyter walkthrough](../ml/notebooks/p2_baselines.ipynb)
+P2.1–P2.3 · Verified development results for the Random and Logistic Regression baselines. Baseline development excluded the final test partition. [Frozen split manifest](../ml/configs/split-manifest.json) · [Jupyter walkthrough](../ml/notebooks/p2_baselines.ipynb)
 
 ## Configuration
 
@@ -59,7 +59,7 @@ Logistic A beat seeded Random in one of the four earlier folds. Logistic B beat 
 | Logistic A | 0.153 | 0.556 | 0.061 | 0.1012 | 0.3891 |
 | Logistic B | 0.171 | 0.617 | 0.000 | 0.1064 | 1.2172 |
 
-Average precision is the PR-AUC convention used here. The probability table uses all 6,178 validation rows. Both logistic variants had worse probability loss than the training-prevalence constant. In B, every predicted probability landed in the lowest calibration bin, with a mean of 0.0175% against a 10.65% observed rate. B still orders leads using raw scores. This makes the difference between ranking and estimating probabilities visible. Treat D02 and D03 as working design choices for development. P3 validates alternative models and calibration mappings before any final selection.
+Average precision is the PR-AUC convention used here. The probability table uses all 6,178 validation rows. Both logistic variants had worse probability loss than the training-prevalence constant. In B, every predicted probability landed in the lowest calibration bin, with a mean of 0.0175% against a 10.65% observed rate. B still orders leads using raw scores. This makes the difference between ranking and estimating probabilities visible. The [selection report](MODEL_IMPROVEMENT_REPORT.md) compares alternative models and calibration mappings under D02 and D03.
 
 In Logistic A's reliability chart, the lowest bin contains 6,082 rows. The point at 100% observed subscription represents one row. Empty bins and every bin's count, mean prediction and observed rate are recorded in the metrics JSON.
 

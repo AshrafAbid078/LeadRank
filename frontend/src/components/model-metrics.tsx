@@ -8,6 +8,8 @@ import {
   type ModelOverviewWire,
 } from "@/lib/adapters";
 import Chart from "@/components/chart";
+import ModelDocument from "@/components/model-document";
+import { modelFieldName } from "@/lib/model-labels";
 const titles: Record<string, string> = {
   model_card: "Model card",
   data_quality: "Data quality report",
@@ -79,21 +81,100 @@ export default function ModelMetrics({ version }: { version?: string }) {
   }
   return (
     <main>
-      <p className="eyebrow">Frozen evidence</p>
-      <h1>Model analytics</h1>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">Model evidence</p>
+          <h1>Model analytics</h1>
+          <p className="muted">
+            See how the model ranked historical leads, which features influenced
+            it and where to be careful.
+          </p>
+        </div>
+        <button className="secondary" onClick={() => setRefresh(refresh + 1)}>
+          Reload model evidence
+        </button>
+      </div>
       <p role="status">{message}</p>
-      <button className="secondary" onClick={() => setRefresh(refresh + 1)}>
-        Reload model evidence
-      </button>
       {model && (
         <>
-          <h2>{model.modelVersion}</h2>
-          <p>Inputs: {model.fields.join(", ")}</p>
-          <ul>
-            {model.limitations.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
+          <div className="work-columns">
+            <section className="panel">
+              <p className="eyebrow">
+                Published historical evaluation · {model.modelVersion}
+              </p>
+              <h2>Among the first 100 leads, how many subscribed?</h2>
+              {model.rankingSummary ? (
+                <>
+                  {[
+                    ["LeadRank model", model.rankingSummary.mean, false],
+                    [
+                      "Random selection (expected)",
+                      model.rankingSummary.random,
+                      true,
+                    ],
+                  ].map(([label, value, baseline]) => {
+                    const rate = Number(value);
+                    return (
+                      <div className="evidence-meter" key={String(label)}>
+                        <div className="factor-caption">
+                          <span>{label}</span>
+                          <strong>{(rate * 100).toFixed(2)} per 100</strong>
+                        </div>
+                        <span className="score-meter" aria-hidden="true">
+                          <i
+                            className={baseline ? "baseline" : undefined}
+                            style={{ width: rate * 100 + "%" }}
+                          />
+                        </span>
+                      </div>
+                    );
+                  })}
+                  <p className="muted">
+                    Average across {model.rankingSummary.groups} historical
+                    groups of 1,000. The model ranged from{" "}
+                    {(model.rankingSummary.min * 100).toFixed(0)} to{" "}
+                    {(model.rankingSummary.max * 100).toFixed(0)} subscribers
+                    per 100.
+                  </p>
+                </>
+              ) : (
+                <p>
+                  {model.syntheticEvidence
+                    ? "Synthetic fixture. Historical accuracy is unavailable for this model."
+                    : "The published ranking comparison is unavailable for this version."}
+                </p>
+              )}
+              <details>
+                <summary>What do Precision@100 and lift mean?</summary>
+                <p>
+                  Precision@100 is the share of the top 100 ranked leads that
+                  subscribed. Lift compares the ranking result with a baseline.
+                  These measures describe historical ranking and do not measure
+                  subscriptions caused by calling.
+                </p>
+              </details>
+            </section>
+            <aside className="panel context-panel">
+              <h2>Where to be careful</h2>
+              <ul className="explanation-list">
+                {model.limitations.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+              <details>
+                <summary>What is calibration?</summary>
+                <p>
+                  Calibration asks whether estimated chances agree with how
+                  often people actually subscribe. It can change as the lead
+                  population changes.
+                </p>
+              </details>
+              <details>
+                <summary>Model inputs</summary>
+                <p>{model.fields.map(modelFieldName).join(", ")}</p>
+              </details>
+            </aside>
+          </div>
           <section className="panel">
             <h2>Global score influences</h2>
             {model.globalShap.available ? (
@@ -108,7 +189,10 @@ export default function ModelMetrics({ version }: { version?: string }) {
                 </p>
                 <Chart
                   caption="Global mean absolute SHAP"
-                  rows={model.globalShap.items}
+                  rows={model.globalShap.items.map((item) => ({
+                    ...item,
+                    label: modelFieldName(item.label),
+                  }))}
                   unit="raw log-odds"
                 />
               </>
@@ -124,6 +208,7 @@ export default function ModelMetrics({ version }: { version?: string }) {
                   className="secondary"
                   key={kind}
                   disabled={busy}
+                  aria-pressed={document?.document === kind}
                   onClick={() => void open(kind)}
                 >
                   {titles[kind] ?? kind}
@@ -136,7 +221,7 @@ export default function ModelMetrics({ version }: { version?: string }) {
                 <p>
                   Model: {document.modelVersion} · SHA-256: {document.digest}
                 </p>
-                <pre className="report-document">{document.content}</pre>
+                <ModelDocument source={document.content} />
               </article>
             )}
           </section>

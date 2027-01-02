@@ -26,6 +26,6 @@ The portable JSON artifact is 3,117 bytes, verified by SHA-256 and version befor
 
 ## Local resource rehearsal
 
-With the FastAPI app loaded, the warm 10,000-row CSV parse, score, rank and JSON serialization runs took 0.289, 0.270, 0.259 seconds. The 50,000-row path overlapped with an individual explanation. Process peak was 113.0 MiB on the Windows development machine. Database writes, network upload and hosted runtime measurements follow with the application and release phases.
+With the FastAPI app loaded, the warm 10,000-row CSV parse, score, rank and JSON serialization runs took 0.289, 0.270, 0.259 seconds. The 50,000-row path overlapped with an individual explanation. Process peak was 113.0 MiB on the Windows development machine. This benchmark excludes database writes and network transfer. See the [release measurements](RELEASE_NOTES.md#observed-local-evidence) for the complete local request path. Hosted performance remains unverified.
 
 Artifact SHA-256 2e14ec39b5b77a93b915c81747d84344f3d7bcde9496e2d1ddc7724478d150da. Rehearsal checked all 35,009 development rows for numerical parity, exact ordering and 512 explanation reconstructions. A rollback requires retaining a prior reviewed artifact and its matching version.

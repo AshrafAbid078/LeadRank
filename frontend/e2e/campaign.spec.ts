@@ -134,10 +134,10 @@ test("demo shows synthetic rankings on narrow screens and both themes", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/sign-in");
+  await page.goto("/");
   await page.getByRole("button", { name: "Explore demo", exact: true }).click();
-  await expect(page).toHaveURL(/\/account$/);
-  await page.getByRole("link", { name: "Open campaigns" }).click();
+  await expect(page).toHaveURL(/\/campaigns\/[^/]+\/ranking$/);
+  await page.getByRole("link", { name: "All campaigns", exact: true }).click();
   await expect(
     page.getByText("Demo workspace.", { exact: false }),
   ).toBeVisible();
@@ -178,4 +178,30 @@ test("demo shows synthetic rankings on narrow screens and both themes", async ({
   await expect(
     page.getByRole("button", { name: "Light mode", exact: true }),
   ).toBeVisible();
+  const menu = page.getByText("Menu", { exact: true });
+  await menu.click();
+  await expect(
+    page.getByRole("link", { name: "Dashboard", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Dashboard", exact: true }).focus();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await expect(
+    page.getByRole("link", { name: "Dashboard", exact: true }),
+  ).toBeHidden();
+
+  await page.getByLabel("Exact customer ID").fill("SAMPLE_0002");
+  await page
+    .getByRole("button", { name: "Search ranking", exact: true })
+    .click();
+  const ranking = page.getByRole("region", { name: "Lead ranking" });
+  await expect(ranking.locator("tbody tr")).toHaveCount(1);
+  await ranking.getByRole("link", { name: "SAMPLE_0002", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Back to ranking", exact: true })
+    .click();
+  await expect(page.getByLabel("Exact customer ID")).toHaveValue("SAMPLE_0002");
+  await expect(
+    ranking.getByRole("link", { name: "SAMPLE_0002", exact: true }),
+  ).toBeFocused();
 });

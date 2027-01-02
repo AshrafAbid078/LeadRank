@@ -1,1 +1,1 @@
-# সংস্করণভিত্তিক HTTP ইন্টারফেসের মডিউলগুলোকে একটি প্যাকেজে রাখবে।
+"""HTTP endpoints and request dependencies."""

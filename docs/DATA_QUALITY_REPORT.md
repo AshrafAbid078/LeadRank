@@ -20,7 +20,7 @@ Moro, S., Rita, P., & Cortez, P. (2014). *Bank Marketing*. UCI Machine Learning 
 | Training | 1–24,712 | 24,712 | 1,188 | 4.81% |
 | Calibration | 24,713–28,831 | 4,119 | 418 | 10.15% |
 | Validation | 28,832–35,009 | 6,178 | 658 | 10.65% |
-| Final test | 35,010–41,188 | 6,179 | Reserved for P4.2 | Reserved for P4.2 |
+| Final test | 35,010–41,188 | 6,179 | Excluded from P1 | Excluded from P1 |
 | Development total | 1–35,009 | 35,009 | 2,264 | 6.47% |
 
 **Decision.** Retain 60/10/15/15 with cumulative floor boundaries. Every development partition and expanding fold supports both labels. Calibration has 418 positives and validation has six complete 1,000-row primary batches plus 178 records. The later development partitions have roughly twice the training prevalence. Keeping the ordered split preserves that shift for evaluation and calibration review. No rows were shuffled, deleted, oversampled or recoded in P1.
@@ -40,7 +40,7 @@ Each numbered block below has 1,000 successive development records. These diagno
 | 31–35 | 27.2%, 6.3%, 5.0%, 7.5%, 8.7% |
 | Tail · rows 35,001–35,009 | 1 positive in 9 rows. Excluded from the complete-block range |
 
-The complete blocks range from 1.9% to 27.2%. The four proposed expanding evaluation slices within training contain 3,707 rows each and 177, 255, 233 and 196 positives. The earliest training prefix has 327 positives in 9,884 rows. Macro values change across the same periods. Median `euribor3m` falls from 4.960 in training to 4.076 in calibration and 1.327 in validation. Calibration and ranking should be assessed on the designated disjoint partitions, with variation reported by batch.
+The complete blocks range from 1.9% to 27.2%. The four expanding evaluation slices within training contain 3,707 rows each and 177, 255, 233 and 196 positives. The earliest training prefix has 327 positives in 9,884 rows. Macro values change across the same periods. Median `euribor3m` falls from 4.960 in training to 4.076 in calibration and 1.327 in validation. Calibration and ranking should be assessed on the designated disjoint partitions, with variation reported by batch.
 
 ## Missingness and source conventions
 
@@ -82,7 +82,7 @@ Rows with identical inputs can describe different customers. The source also say
 | Duration and campaign contacts | Excluded by ML-01. Recorded duration comes after the call and the contact count includes the last contact. Four zero-duration development records all have `y=no`. |
 | Target, row ordinal, identity and restriction flag | Excluded from feature inputs. Ordinal tracks chronology. Identity and eligibility have separate application uses. |
 
-P1 checks source and allowlists. M01's transformation fit-scope and serving parity tests follow implementation in P2 and P4. Final access, model comparison and final feature selection follow the project plan.
+The [baseline experiments](EXPERIMENT_REPORT.md) document training-only preprocessing. The [model card](MODEL_CARD.md) records parity checks for the serving bundle. The separate [final evaluation](MODEL_EVALUATION.md) reports held-out metrics.
 
 ## Reproduce the development audit
 

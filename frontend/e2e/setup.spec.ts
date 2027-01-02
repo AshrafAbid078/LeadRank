@@ -6,9 +6,11 @@ test("the home page reaches PostgreSQL through the same-origin API", async ({
 }) => {
   await page.goto("/");
 
-  const heading = page.getByRole("heading", { level: 1, name: "LeadRank" });
+  const heading = page.getByRole("heading", {
+    level: 1,
+    name: "Who should we call first?",
+  });
   await expect(heading).toBeVisible();
-  await expect(heading).toHaveCSS("font-size", "36px");
   await expect(page.getByRole("status")).toHaveText(
     "API and database connected.",
   );
@@ -24,6 +26,15 @@ test("the home page reaches PostgreSQL through the same-origin API", async ({
     release: "0.1.0-rc.1",
   });
   expect((await request.get("/api/v1/openapi.json")).status()).toBe(404);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const widths = await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+    return {
+      content: document.documentElement.scrollWidth,
+      viewport: innerWidth,
+    };
+  });
+  expect(widths.content).toBeLessThanOrEqual(widths.viewport);
 });
 
 test("the home page shows API and database failures and can retry", async ({

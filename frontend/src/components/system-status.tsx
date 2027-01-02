@@ -53,21 +53,16 @@ export default function SystemStatus() {
   }
 
   return (
-    <section
-      aria-labelledby="system-status"
-      className="mt-8 rounded-lg border border-slate-200 p-5"
-    >
-      <h2 id="system-status" className="text-lg font-medium">
-        System status
-      </h2>
-      <p role="status" className="mt-2 text-slate-700">
-        {statusText[status]}
-      </p>
+    <section aria-labelledby="system-status" className="service-status panel">
+      <div>
+        <h2 id="system-status">System status</h2>
+        <p role="status">{statusText[status]}</p>
+      </div>
       <button
         type="button"
         onClick={refresh}
         disabled={status === "checking"}
-        className="mt-4 rounded-md border border-slate-300 px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+        className="secondary"
       >
         Check again
       </button>

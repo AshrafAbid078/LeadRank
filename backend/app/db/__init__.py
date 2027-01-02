@@ -1,1 +1,1 @@
-# PostgreSQL সংযোগ ও সংরক্ষিত ডেটার মডেলগুলোকে একটি প্যাকেজে রাখবে।
+"""Database connections and schema checks."""

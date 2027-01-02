@@ -7,6 +7,7 @@ import type { FormEvent } from "react";
 
 import CampaignForm from "@/components/campaign-form";
 import CallingEstimates from "@/components/calling-estimates";
+import { useRankingReturn } from "@/components/ranking-return";
 import { api, mutate, session } from "@/lib/api";
 import {
   campaignFromWire,
@@ -44,6 +45,13 @@ export default function CampaignWorkspace({
   const [ranking, setRanking] = useState<Ranking[]>([]);
   const [rankCursor, setRankCursor] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [rankingBusy, setRankingBusy] = useState(true);
+  const rankingReturn = useRankingReturn();
+  const rankingKey = id + ":" + campaign?.revision;
+  const focusLead = useRef("");
+  const rankingRequest = useRef(0);
+  const pageCursors = useRef(new Map<string, string | undefined>());
   const path = "/campaigns/" + id;
 
   async function refresh() {
@@ -81,17 +89,45 @@ export default function CampaignWorkspace({
 
   useEffect(() => {
     if (view !== "ranking" || !campaign?.modelVersion) return;
-    api<Page<RankingWire>>("/campaigns/" + id + "/ranking")
+    let live = true;
+    const request = ++rankingRequest.current;
+    const previous = rankingReturn?.take(rankingKey);
+    const filter = previous?.query ?? "";
+    const search = new URLSearchParams();
+    if (filter) search.set("customer_id", filter);
+    if (previous?.cursor) search.set("cursor", previous.cursor);
+    api<Page<RankingWire>>("/campaigns/" + id + "/ranking?" + search)
       .then((page) => {
+        if (!live || request !== rankingRequest.current) return;
+        focusLead.current = previous?.leadId ?? "";
+        setQuery(filter);
+        setAppliedQuery(filter);
+        pageCursors.current = new Map(
+          page.items.map((row) => [row.lead_id, previous?.cursor]),
+        );
         setRanking(page.items.map(rankingFromWire));
         setRankCursor(page.next_cursor);
+        setMessage(page.items.length ? "" : "No matching customer ID.");
       })
-      .catch((error) =>
+      .catch((error) => {
+        if (!live || request !== rankingRequest.current) return;
         setMessage(
           error instanceof Error ? error.message : "Could not load ranking.",
-        ),
-      );
-  }, [id, campaign?.revision, campaign?.modelVersion, view]);
+        );
+      })
+      .finally(() => {
+        if (live && request === rankingRequest.current) setRankingBusy(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, campaign?.modelVersion, view, rankingKey, rankingReturn]);
+
+  useEffect(() => {
+    if (!focusLead.current) return;
+    document.getElementById("rank-lead-" + focusLead.current)?.focus();
+    focusLead.current = "";
+  }, [ranking]);
 
   async function act(operation: string, body: unknown, method = "POST") {
     if (!campaign) return;
@@ -183,13 +219,20 @@ export default function CampaignWorkspace({
   }
 
   async function loadRanking(cursor?: string) {
+    const request = ++rankingRequest.current;
+    setRankingBusy(true);
     try {
       const params = new URLSearchParams();
-      if (query.trim()) params.set("customer_id", query.trim());
+      const filter = cursor ? appliedQuery : query.trim();
+      if (filter) params.set("customer_id", filter);
       if (cursor) params.set("cursor", cursor);
       const page = await api<Page<RankingWire>>(
         path + "/ranking?" + params.toString(),
       );
+      if (request !== rankingRequest.current) return;
+      setAppliedQuery(filter);
+      if (!cursor) pageCursors.current.clear();
+      page.items.forEach((row) => pageCursors.current.set(row.lead_id, cursor));
       setRanking((old) =>
         cursor
           ? [...old, ...page.items.map(rankingFromWire)]
@@ -198,9 +241,12 @@ export default function CampaignWorkspace({
       setRankCursor(page.next_cursor);
       setMessage(page.items.length ? "" : "No matching customer ID.");
     } catch (error) {
+      if (request !== rankingRequest.current) return;
       setMessage(
         error instanceof Error ? error.message : "Could not load ranking.",
       );
+    } finally {
+      if (request === rankingRequest.current) setRankingBusy(false);
     }
   }
 
@@ -228,9 +274,25 @@ export default function CampaignWorkspace({
             {campaign.demo ? "Synthetic demo" : "Campaign"} · Revision{" "}
             {campaign.revision}
           </p>
-          <h1>{campaign.name}</h1>
+          {view === "ranking" ? (
+            <>
+              <h1>Lead ranking</h1>
+              <p className="muted">
+                {campaign.name} · Select a lead to see what influenced its
+                score.
+              </p>
+            </>
+          ) : (
+            <h1>{campaign.name}</h1>
+          )}
         </div>
-        <span className="badge">{campaign.state}</span>
+        {view === "ranking" && campaign.modelVersion ? (
+          <Link className="primary" href={"/simulator?campaign_id=" + id}>
+            Open simulator
+          </Link>
+        ) : (
+          <span className="badge">{campaign.state}</span>
+        )}
       </div>
       <nav aria-label="Campaign" className="tabs">
         <Link
@@ -269,15 +331,12 @@ export default function CampaignWorkspace({
           </>
         )}
       </nav>
-      {campaign.modelVersion && (
+      {campaign.modelVersion && view !== "ranking" && (
         <Link href={"/simulator?campaign_id=" + id}>Open simulator</Link>
       )}
       <p role="status" className="status-message">
         {message}
       </p>
-      {view === "overview" && !campaign.demo && campaign.modelVersion && (
-        <CallingEstimates campaignId={id} revision={campaign.revision} />
-      )}
       <button
         type="button"
         className="secondary"
@@ -320,6 +379,9 @@ export default function CampaignWorkspace({
               <p>{campaign.timeZone}</p>
             </section>
           </div>
+          {!campaign.demo && campaign.modelVersion && (
+            <CallingEstimates campaignId={id} revision={campaign.revision} />
+          )}
           <section className="panel">
             <h2>Prepare the ranking</h2>
             {campaign.state === "Draft" && (
@@ -530,7 +592,7 @@ export default function CampaignWorkspace({
         <>
           <section className="panel">
             <h2>Upload anonymous leads</h2>
-            <p>
+            <p className="muted">
               UTF-8 CSV, up to 10,000,000 file bytes and 50,000 data records.
               Use the current sample columns.
             </p>
@@ -539,7 +601,7 @@ export default function CampaignWorkspace({
               Automated checks cannot guarantee anonymity. Extra columns are
               discarded.
             </p>
-            <a href="/api/v1/samples/leads.csv" download>
+            <a href="/api/v1/samples/leads.csv" className="secondary" download>
               Download sample CSV
             </a>
             {campaign.state === "Draft" && !campaign.demo ? (
@@ -547,6 +609,7 @@ export default function CampaignWorkspace({
                 <label>
                   Customer CSV
                   <input
+                    className="file-picker"
                     type="file"
                     name="file"
                     accept=".csv,text/csv"
@@ -566,6 +629,10 @@ export default function CampaignWorkspace({
           {preview && (
             <section className="panel">
               <h2>Import preview</h2>
+              <p>
+                Review the counts and fix exclusions before accepting the
+                eligible leads.
+              </p>
               <div className="count-grid">
                 {Object.entries(preview.counts).map(([name, count]) => (
                   <div key={name}>
@@ -679,91 +746,146 @@ export default function CampaignWorkspace({
 
       {view === "ranking" &&
         (campaign.modelVersion ? (
-          <section className="panel">
-            <div className="page-heading">
-              <h2>Ranked leads</h2>
-              {!campaign.demo && (
-                <a
-                  href={"/api/v1" + path + "/exports/ranking.csv"}
-                  className="primary"
-                  download
-                >
-                  Download ranked CSV
-                </a>
-              )}
-            </div>
-            <p>
-              Ordered by raw model score, then case-sensitive anonymous ID.
-              Displayed probability ties do not change rank.
-            </p>
-            <p className="muted">
-              Propensity is not causal impact. Probability estimates may
-              underpredict. Model {campaign.modelVersion}.
-            </p>
-            <form
-              className="toolbar"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void loadRanking();
-              }}
-            >
-              <label>
-                Exact customer ID
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  maxLength={64}
-                />
-              </label>
-              <button className="secondary">Search ranking</button>
-            </form>
-            <div
-              className="table-scroll"
-              role="region"
-              aria-label="Lead ranking"
-              tabIndex={0}
-            >
-              <table>
-                <thead>
-                  <tr>
-                    <th>Rank</th>
-                    <th>Customer ID</th>
-                    <th>Raw score</th>
-                    <th>Probability</th>
-                    <th>Model</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ranking.map((row) => (
-                    <tr key={row.leadId}>
-                      <td>{row.rank}</td>
-                      <td>
-                        <Link href={path + "/leads/" + row.leadId}>
-                          {row.customerId}
-                        </Link>
-                      </td>
-                      <td>{row.rawScore.toFixed(6)}</td>
-                      <td>
-                        {new Intl.NumberFormat("en", {
-                          style: "percent",
-                          maximumFractionDigits: 2,
-                        }).format(row.probability)}
-                      </td>
-                      <td>{row.modelVersion}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {rankCursor && (
-              <button
-                className="secondary"
-                onClick={() => void loadRanking(rankCursor)}
+          <div className="work-columns">
+            <section className="panel">
+              <div className="page-heading">
+                <h2>Ranked leads</h2>
+                {!campaign.demo && (
+                  <a
+                    href={"/api/v1" + path + "/exports/ranking.csv"}
+                    className="secondary"
+                    download
+                  >
+                    Download ranked CSV
+                  </a>
+                )}
+              </div>
+              <form
+                className="toolbar"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void loadRanking();
+                }}
               >
-                Load more ranked leads
-              </button>
-            )}
-          </section>
+                <label>
+                  Exact customer ID
+                  <input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    maxLength={64}
+                  />
+                </label>
+                <button className="secondary" disabled={rankingBusy}>
+                  Search ranking
+                </button>
+              </form>
+              <div
+                className="table-scroll"
+                role="region"
+                aria-label="Lead ranking"
+                aria-busy={rankingBusy}
+                tabIndex={0}
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Rank</th>
+                      <th scope="col">Anonymous ID</th>
+                      <th scope="col">Estimated chance</th>
+                      <th scope="col">Raw score</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ranking.map((row) => (
+                      <tr
+                        key={row.leadId}
+                        className={row.rank === 1 ? "top-rank" : undefined}
+                      >
+                        <td className="rank-number">{row.rank}</td>
+                        <td>
+                          <Link
+                            id={"rank-lead-" + row.leadId}
+                            href={path + "/leads/" + row.leadId}
+                            onClick={() => {
+                              rankingReturn?.remember(rankingKey, {
+                                query: appliedQuery,
+                                leadId: row.leadId,
+                                cursor: pageCursors.current.get(row.leadId),
+                              });
+                            }}
+                          >
+                            {row.customerId}
+                          </Link>
+                        </td>
+                        <td>
+                          <strong>
+                            {new Intl.NumberFormat("en", {
+                              style: "percent",
+                              maximumFractionDigits: 2,
+                            }).format(row.probability)}
+                          </strong>
+                          <span aria-hidden="true" className="score-meter">
+                            <i style={{ width: row.probability * 100 + "%" }} />
+                          </span>
+                        </td>
+                        <td>{row.rawScore.toFixed(6)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {rankingBusy && (
+                <p className="muted" role="status">
+                  Loading ranking…
+                </p>
+              )}
+              <div className="actions">
+                <p className="muted">
+                  {ranking.length} {ranking.length === 1 ? "lead" : "leads"}{" "}
+                  shown
+                </p>
+                {rankCursor && (
+                  <button
+                    className="secondary"
+                    disabled={rankingBusy}
+                    onClick={() => void loadRanking(rankCursor)}
+                  >
+                    Load more ranked leads
+                  </button>
+                )}
+              </div>
+            </section>
+            <aside>
+              <section className="panel context-panel">
+                <h2>Read the estimate</h2>
+                <p>
+                  The probability estimates how likely a lead is to subscribe
+                  under past campaign conditions. Estimates can run low, and
+                  calling may have a different effect.
+                </p>
+                <details>
+                  <summary>How ties are ordered</summary>
+                  <p>
+                    The model orders by raw score. If raw scores match, the
+                    case-sensitive anonymous ID breaks the tie. Rounded
+                    percentages can look equal even when raw scores differ.
+                  </p>
+                </details>
+              </section>
+              <section className="panel">
+                <h2>What influenced the score?</h2>
+                <p>
+                  Select an anonymous ID to see which inputs raised or lowered
+                  its score.
+                </p>
+                <Link
+                  href={"/models/" + encodeURIComponent(campaign.modelVersion)}
+                >
+                  View model evidence · {campaign.modelVersion}
+                </Link>
+              </section>
+            </aside>
+          </div>
         ) : (
           <p className="notice">
             Accept an import and score it to see a ranking.

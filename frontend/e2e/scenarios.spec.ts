@@ -79,16 +79,18 @@ test("lead explanation and two plans save, reload after source removal, and dele
     await page
       .getByRole("button", { name: "Search ranking", exact: true })
       .click();
-    await page
-      .getByRole("link", { name: /SAMPLE_/ })
-      .first()
-      .click();
+    const topLead = page.getByRole("link", { name: /SAMPLE_/ }).first();
+    const topId = await topLead.textContent();
+    await topLead.click();
     await expect(
-      page.getByRole("heading", { name: "Lead detail", exact: true }),
+      page.getByRole("heading", { name: topId ?? "", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Feature influences" }),
-    ).toContainText("previous");
+    ).toContainText("Previous");
+    await page
+      .getByText("How SHAP works and exact inputs", { exact: true })
+      .click();
     await expect(
       page.getByText("Class: Subscribed", { exact: false }),
     ).toBeVisible();
@@ -121,9 +123,9 @@ test("lead explanation and two plans save, reload after source removal, and dele
       name: "Scenario comparison",
     });
     await expect(comparison).toBeVisible();
-    await expect(comparison.getByRole("article").first()).toContainText(
-      "2.0000",
-    );
+    await expect(
+      comparison.getByRole("row", { name: /Expected subscriptions/ }),
+    ).toContainText("2.0000");
     await page
       .getByLabel("Scenario A name", { exact: true })
       .fill("Saved reach plan");
@@ -178,7 +180,9 @@ test("lead explanation and two plans save, reload after source removal, and dele
       page.getByRole("region", { name: "Saved snapshot" }),
     ).toContainText("Source campaign removed");
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.getByRole("button", { name: "Dark mode", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Light mode", exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Saved snapshot" }),
     ).toBeVisible();
@@ -211,13 +215,34 @@ test("lead explanation and two plans save, reload after source removal, and dele
 test("demo can compare synthetic plans but cannot save", async ({ page }) => {
   await page.goto("/sign-in");
   await page.getByRole("button", { name: /demo/i }).click();
-  await expect(page).toHaveURL(/\/account$/);
+  await expect(page).toHaveURL(/\/campaigns\/[^/]+\/ranking$/);
   await page.goto("/simulator");
   await page
     .getByRole("button", { name: "Compare scenarios", exact: true })
     .click();
   await expect(
     page.getByRole("region", { name: "Scenario comparison" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", {
+      name: "Both plans reach up to 4",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Try three calls a day", exact: true })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Scenario comparison" }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Compare scenarios", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", {
+      name: "Plan A reaches up to 5 · Plan B up to 6",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save scenario A", exact: true }),

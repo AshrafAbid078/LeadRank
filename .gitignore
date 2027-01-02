@@ -29,14 +29,16 @@ playwright-report/
 test-results/
 npm-debug.log*
 
-# Local datasets and artifacts
+# Private datasets, model bundles and local release outputs
 /.local/
-/data/**
-!/data/*/
-!/data/*/.gitkeep
-/artifacts/**
-!/artifacts/*/
-!/artifacts/*/.gitkeep
+/data/
+/artifacts/
+
+# Local workspace preferences and assistant instructions
+/.vscode/
+/.idea/
+/.agents/
+/AGENTS.md
 
 # Editor and OS output
 .DS_Store

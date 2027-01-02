@@ -1,6 +1,6 @@
 # LeadRank interface specification
 
-**Portfolio redesign proposal · documentation only.** The P10 local candidate is the baseline. The layouts, example English copy and demo landing change below are for review before implementation. The [approved scope](REQUIREMENTS.md), [business rules](BUSINESS_RULES.md) and [owner journeys](APPLICATION_FLOW.md) still govern behaviour.
+LeadRank uses a charcoal and amber interface to guide a campaign manager from the ranked list to a budget decision. The [application flow](APPLICATION_FLOW.md) describes actions and recovery. The [verification record](TEST_PLAN.md#portfolio-frontend-evidence) covers the implemented screens.
 
 ## What a visitor should understand
 
@@ -8,7 +8,7 @@
 >
 > A bank has more people on its list than its team can call. LeadRank puts likely subscribers near the top and helps the team plan calls within its budget.
 
-Start with a decision a first-time visitor can make. Let a manager inspect the work behind it and an engineer check the evidence. Use one sample campaign throughout. The example below is proposed walkthrough copy, with synthetic inputs and scenario estimates.
+Start with a decision a first-time visitor can make. Let a manager inspect the work behind it and an engineer check the evidence. Use one sample campaign throughout. The examples use synthetic inputs and scenario estimates.
 
 | Visitor question | Short answer on screen | Optional detail |
 |---|---|---|
@@ -17,41 +17,18 @@ Start with a decision a first-time visitor can make. Let a manager inspect the w
 | What can we afford? | “We can plan up to four first calls over two days.” | Show the two limits in the [worked comparison](#one-example-that-explains-the-simulator). |
 | What actually happened? | “One of two listed people has a final answer. That person subscribed.” | This is a separate owner-only reporting example. Label the sample and keep observed outcomes separate from estimates. |
 
-### What gets in the way today
-
-The review used the P10 frontend source and saved synthetic P7–P10 screens. These are design observations. No new user study or browser run has taken place.
-
-| Current interface | Proposed change | What a reviewer should notice |
-|---|---|---|
-| Home shows account links and System status. Explore demo is on Sign in and opens Account. | Lead with a sample decision and one **Explore demo** action. Move healthy service status below the walkthrough. | A visitor can see what the app does and reach the ranking without registration. |
-| Dashboard starts with filters and refresh. At 1440 px the first metrics sit well below the title. | Put work awaiting an answer and a recent campaign link first. Compact the UTC filter and refresh controls. | The first screen answers “What needs my attention?” |
-| Lead detail uses same-direction magnitude bars for positive and negative contributions. | Draw signed bars around a shared zero with explicit direction and values. | A reader can see what raised and lowered this score without knowing SHAP. |
-| The simulator places ten fields and explanatory text before the comparison. | After Compare, show a sentence and paired results together. Keep an **Edit inputs** link. | The reason a larger budget may leave reach unchanged is visible. |
-| Mobile daily calls stacks three large balance panels before the list. At large text sizes navigation takes most of the screen. | Use compact labelled amounts, a menu and a visible next step. | The date and current work remain easy to find. |
-| Model analytics presents published metrics as JSON and documents as preformatted text. | Lead with a labelled historical comparison, then readable evidence and optional technical detail. | A reader can explain the result and one limitation. |
-
 ## Portfolio walkthrough
 
-**Proposed public home, desktop.** Use this as a layout sketch. The product preview is a labelled, non-interactive illustration using a synthetic fixture. Keep owner data out of the public page.
+The [public home page](images/home.png) pairs the main question and **Explore demo** action with a labelled illustration of three synthetic leads. The preview works independently of the API. A service check appears below the product explanation. On a narrow screen the question and action precede the illustration.
 
-| Left, five columns | Right, seven columns |
-|---|---|
-| **LeadRank** · Campaign planning | **Sample campaign** · Synthetic preview |
-| **Who should we call first?** | Show three rows from a verified sample ranking. Highlight the first row and connect it to one short reason in everyday language. |
-| “Rank a contact list, understand each score and plan calls your team can afford.” | Below the rows, show **2 calls a day × 2 days → up to 4 people** with the assumptions from the example below. Label this as an example plan. |
-| **Explore demo** · Sign in | “The demo uses sample data. Your changes won’t be saved.” |
-
-Follow with three short, linked sections titled **Rank the list**, **Understand a score** and **Compare two plans**. End with a labelled synthetic image of the owner’s daily list, an explanation of what a registered account unlocks, **Create account** and a compact service check. If the service is unavailable, place a message and retry by the demo button. Keep the walkthrough readable offline from the API. At 360 px place the question, one sentence and action first, then reflow the illustration into a short list. Avoid shrinking a desktop screenshot into unreadable text.
-
-**Proposed demo journey.** Home → Explore demo → Sample ranking → Lead detail → Compare plans → Model analytics. Keep sign-in and Account reachable. Preserve the existing registered sign-in destination during this pass. This change to the demo destination is a proposal. Existing tests currently expect Account.
-
-1. Reuse the existing first-party session and demo action. Open the scored sample returned by the campaigns list. Never hard-code its ID. Returning demo visitors can resume. For an active registered session show **Open workspace** and preserve the owner session.
-2. Keep **Synthetic demo · Changes won’t be saved** visible. Offer **Why this rank?** on a sample row, then **Compare plans** with the same source. Give visitors a way back to the exact row. If the sample is unavailable, offer retry and the static walkthrough.
-3. Finish with **How well did the model rank leads?** Link to the existing model evidence. The demo has no live assignments or recorded outcomes. Keep its dashboard honest, with **No final outcomes** and a shortcut to the sample ranking. Demonstrate calling and pinned reports through clearly captioned owner screenshots made with synthetic records.
+1. **Explore demo** opens a scored sample returned by the API. The browser reuses a first-party demo session. With an existing registered session, the same entry opens Dashboard and preserves the account.
+2. Select a ranked lead to inspect the [signed score contributions](images/lead-detail.png). Returning to the same ranking restores the selected row and search.
+3. Open **Compare plans** to compare reach and cost on one ranking. [The comparison](images/simulator.png) keeps the original assumptions visible. Demo visitors can run comparisons without saving them.
+4. **Model analytics** presents historical results and limitations for the matching version. Demo activity creates no observed outcomes. Daily assignments and pinned reports require an owner account.
 
 ### One example that explains the simulator
 
-Use the same scored sample with at least four eligible people. In the walkthrough, hold cost at BDT 20 per call, capacity at two calls a day, duration at two days and value at BDT 150 per subscription. The comparison changes only budget. All money below is a **scenario estimate**.
+Use the 20-lead synthetic campaign. In the walkthrough, hold cost at BDT 20 per call, capacity at two calls a day, duration at two days and value at BDT 150 per subscription. The comparison changes only budget. All money below is a **scenario estimate**.
 
 | What changes? | Plan A | Plan B |
 |---|---:|---:|
@@ -83,9 +60,9 @@ Use a question as the section title, put the answer or action first, then show t
 
 ## Layout and hierarchy
 
-**Visual direction.** Use the ranked list itself as the identity. Three horizontal rows, a large rank numeral and a narrow teal marker on the selected row repeat in the home illustration, ranking and lead detail. On the public page, pair an ink background and large white question with a light sample table. Inside the app, use quieter surfaces and make the next decision the strongest element. Preserve space around a key number while keeping related rows close together. Avoid decorative statistics, stock imagery, auto-playing tours and charts without a data source.
+**Visual direction.** Use the ranked list itself as the identity. Three horizontal rows, a large rank numeral and a narrow amber marker on the selected row repeat in the home illustration, ranking and lead detail. On the public page, pair a charcoal background and large white question with a light sample table. Inside the app, use quieter surfaces and make the next decision the strongest element. Preserve space around a key number while keeping related rows close together. Avoid decorative statistics, stock imagery, auto-playing tours and charts without a data source.
 
-Use a desktop sidebar with Dashboard, Campaigns, Simulator, Model analytics and Reports. Keep account controls and theme in the header. Inside a campaign show name, local date, state, model version and one primary action. Secondary navigation contains Overview, Ranking, Daily calls, Outcomes and Monitoring. Use a compact drawer below 768 px and keep the active campaign visible.
+Use a desktop sidebar with Dashboard, Campaigns, Simulator, Model analytics and Reports. Keep account controls and theme in the header. Inside a campaign show name, local date, state, model version and one primary action. Secondary navigation contains Overview, Ranking, Daily calls, Outcomes and Monitoring. Use a compact menu below 1024 px and keep the active campaign visible.
 
 | Surface | First content | Following detail |
 |---|---|---|
@@ -101,37 +78,37 @@ Use a desktop sidebar with Dashboard, Campaigns, Simulator, Model analytics and 
 | Reports | Date, cohort and coverage | Drift, conversion, estimated and observed sections, downloads |
 | Sign in, signup, recovery and account | One labelled form, short help and primary action | Keep reset acknowledgement neutral. Separate account deletion from everyday actions and retain confirmation |
 
-**Desktop workspace sketch.** A persistent sidebar occupies about 216 px above 1024 px. The remaining space uses a 12-column grid with a maximum content width of 1200 px. Collapse to a menu when labels or large text no longer fit. On small screens show page title, campaign context and a menu button in a compact header.
-
-| Example view | Main area, eight columns | Supporting area, four columns |
-|---|---|---|
-| Owner dashboard | **Needs attention** with held assignments and conflicting histories, then recent campaigns in working order | Outcome coverage next to observed conversion, then labelled spending breakdown |
-| Ranking | Search and compact rows with right-aligned values | Selected campaign context, short ordering explanation and **Compare plans** |
-| Lead detail | Zero-centred signed bars with text values, strongest contributions first | Rank, estimated chance, model limits and return to ranking |
-| Daily calls | Today's assignments and one clear outcome action per row | Balances and charge policy, then ledger and bulk tools |
+The desktop workspace has a 216 px navigation rail and a main content area up to 1200 px wide. At 1023 px and below the rail gives way to a keyboard-accessible menu. Escape closes it and restores focus to the opener.
 
 At narrow widths, place essential context above the work and secondary detail after it. Use a stacked assignment with slot, ID and action visible together. In reports, keep the pinned date and export buttons with the same report ID. Never mix live and pinned numbers in a single chart. Use a zero-based magnitude chart for global mean absolute SHAP and reserve signed bars for individual leads.
 
-## Proposed visual tokens
+## Visual tokens
+
+The [global stylesheet](../frontend/src/app/globals.css) defines the Charcoal + Amber palette. The workspace and account pages remember the light or dark preference in the browser. Home uses a charcoal hero above the light product overview.
 
 | Role | Light | Dark |
 |---|---|---|
-| Canvas | #F4F7FA | #0B1220 |
-| Surface | #FFFFFF | #142033 |
-| Primary text | #142238 | #F1F5F9 |
-| Secondary text | #475569 | #CBD5E1 |
-| Action surface | #075E54 | #5EEAD4 |
-| Action text | #FFFFFF | #082F2D |
+| Home hero and sidebar | #1D222B | #1D222B |
+| Canvas | #F7F5EF | #161B23 |
+| Surface | #FFFDF8 | #222832 |
+| Subtle highlight | #F5ECDC | #302B25 |
+| Divider | #E6DED0 | #424A57 |
+| Primary text | #222731 | #FFF9EE |
+| Secondary text | #5D6069 | #C8CBD4 |
+| Action surface | #F4B64E | #F4B64E |
+| Action text | #251D10 | #251D10 |
+| Amber accent text | #86540B | #F4B64E |
+| Score-lowering chart bars | #2C658E | #9AC7F1 |
 | Error text | #B42318 | #FDA29B |
-| Focus ring | #1D4ED8 | #93C5FD |
+| Focus ring | #27618E | #9AC7F1 |
 
 Use system sans with tabular figures. Suggested type sizes are 28 px page heading, 20 px section, 16 px body and 14 px supporting labels. Use a 4 px spacing scale with 16–24 px section padding, 8 px control radius and 12 px panel radius. Reserve saturated colours for actions, focus and status. Verify effective contrast on actual surfaces before acceptance.
 
-Use a 48–60 px public headline on wide screens and 32–36 px on narrow ones, with relative units that resize with text preferences. Keep body copy to roughly 60–70 characters per line. Use the existing ink and teal palette in both themes. Pair teal with slate for comparisons and use labels, signs and position to convey meaning. Use red for errors and destructive actions. Keep one filled primary action per task. Use short 150–200 ms transitions for selection and expanding details. Respect reduced motion and render the final values immediately.
+Use a 48–60 px public headline on wide screens and 32–36 px on narrow ones, with relative units that resize with text preferences. Keep body copy to roughly 60–70 characters per line. Use amber for the primary action and selected items, and slate blue for the comparison baseline. In score explanations, use amber for contributions that raise the score and blue for contributions that lower it. Use labels, signs and position to convey meaning. Use red for errors and destructive actions. Keep one filled primary action per task. Use short 150–200 ms transitions for selection and expanding details. Respect reduced motion and render the final values immediately.
 
 ## Shared components and states
 
-Build from the existing Next.js components, CSS tokens and typed API adapter. Reuse the session guard, labelled tables, rate displays and current amount formatting. A shared header, status banner, comparison row, accessible chart and compact balance group cover the main changes. First test the design with the existing stack. No new service, UI library, model run or paid asset is assumed.
+The [shared components](../frontend/src/components) use a common session guard, CSS tokens and [typed response adapters](../frontend/src/lib/adapters.ts). The API supplies all authoritative balances, scores and permissions.
 
 | Area | Existing component or source | Data dependency and failure behaviour |
 |---|---|---|
@@ -153,9 +130,9 @@ Follow the [existing API](SYSTEM_ARCHITECTURE.md#http-api) and [expiry responses
 
 ## How to review the redesign
 
-**Before coding**, review the [home layout and demo journey](#portfolio-walkthrough), the [two-budget example](#one-example-that-explains-the-simulator) and the [desktop and mobile hierarchy](#layout-and-hierarchy). The recommended first design review covers Home, Ranking and Lead detail together. This shows the promise, the product and its explanation before applying the style to every page.
+Review the [home layout and demo journey](#portfolio-walkthrough), the [two-budget example](#one-example-that-explains-the-simulator) and the [desktop and mobile hierarchy](#layout-and-hierarchy). Start with Home, Ranking and Lead detail together to see the product promise, the ranking and its explanation.
 
-**Comprehension check for a future prototype.** Give the prototype to a first-time visitor without explaining the model. Ask the questions below without coaching, record their answers in their own words and revise confusing labels. The times are design targets. There are no measured usability results yet.
+**Usability study protocol.** Give the application to a first-time visitor without explaining the model. Ask the questions below without coaching, record their answers in their own words and revise confusing labels. The times are design targets. There are no measured usability results yet.
 
 | Ask | What a clear design enables |
 |---|---|
@@ -165,8 +142,4 @@ Follow the [existing API](SYSTEM_ARCHITECTURE.md#http-api) and [expiry responses
 | In the reporting example, does 100% mean everyone subscribed? | They identify one final answer among two listed people and recognize the missing outcome. |
 | Can the demo save a plan or place a phone call? | They understand that demo comparisons are temporary and LeadRank plans calls. The team places calls outside the app. |
 
-**Browser evidence after implementation.** Extend [U01, U02, S02 and S04](TEST_PLAN.md#safety-experience-and-operations) and retain the [T11–T12 scenarios](TEST_PLAN.md#product-and-transaction-tests). Check 1440 × 900, 1024 × 768 and 360 × 800 in both themes, keyboard only, 200% browser zoom, enlarged text and reduced motion. Verify heading order, drawer focus and Escape, chart headings and text equivalents, contrast, long IDs, large BDT amounts and zero values. No document-wide horizontal scrolling. Keep controls at least 44 px high where practical.
-
-Exercise the new demo path, registered account path, denied actions, unavailable model, no outcomes, empty results, stale comparison, failed export, uncertain save, expired campaign and revoked session. Update existing Playwright checks for the intentional landing change while retaining ownership, privacy, retry and download assertions. Review the cold-start message with a delayed response. Preserve a readable page when a chart cannot load.
-
-**Portfolio material after implementation.** Capture one wide Home image, Ranking beside its lead explanation, a paired comparison and a mobile Daily calls view. Record a short captioned walkthrough from Home to the budget decision. Use synthetic inputs only, identify the owner-only example explicitly and keep account details out of frame. Link the [published evaluation](MODEL_EVALUATION.md) and [model card](MODEL_CARD.md) for a deeper review. A public deployment is unnecessary for local capture.
+**Regression checks.** The [browser suite](../frontend/e2e) covers the demo and owner journeys, denied actions, small screens, enlarged text, failed requests and retries. For manual review, check both themes, reduced motion, keyboard focus, chart alternatives, long IDs, large balances and zero values. The [test plan](TEST_PLAN.md#portfolio-frontend-evidence) records the actual viewport and browser coverage.

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { session } from "@/lib/api";
+import { RankingReturnProvider } from "@/components/ranking-return";
 export default function WorkspaceSession({
   children,
 }: {
@@ -52,7 +53,7 @@ export default function WorkspaceSession({
     };
   }, [router]);
   return identity ? (
-    <div key={identity}>{children}</div>
+    <RankingReturnProvider key={identity}>{children}</RankingReturnProvider>
   ) : (
     <main>
       <p role="status">{message}</p>

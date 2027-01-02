@@ -1,6 +1,6 @@
 # System architecture
 
-D2 design draft · [decisions](DECISIONS.md). P0 implements and verifies local connectivity. Hosted transport is a release milestone.
+The runtime uses a first-party Next.js proxy, a FastAPI service and PostgreSQL. The [deployment targets](#deployment) remain separate from the verified local environment. See [decisions](DECISIONS.md) for open policy choices.
 
 [Components](#components-and-boundaries) · [Database](#database) · [Transactions](#transaction-protocol) · [API](#http-api) · [Security](#security) · [Deployment](#deployment)
 
@@ -10,10 +10,10 @@ D2 design draft · [decisions](DECISIONS.md). P0 implements and verifies local c
 
 ```mermaid
 flowchart LR
-    U[Owner or demo browser] -->|HTTPS and first party cookie| W[Next.js on Vercel]
-    W -->|Restricted API proxy| A[FastAPI on Render]
-    A -->|Owner scoped transactions| P[(Neon PostgreSQL)]
-    A -->|Reset delivery over HTTPS| E[Email provider]
+    U[Owner or demo browser] -->|Same-origin session| W[Next.js]
+    W -->|Restricted API proxy| A[FastAPI]
+    A -->|Owner scoped transactions| P[(PostgreSQL)]
+    A -.->|Optional reset delivery| E[Local outbox or HTTPS adapter]
     T[Offline UCI experiment] -->|Reviewed versioned bundle| M[Model and reference summaries]
     M -->|Load one version at startup| A
 ```
@@ -30,7 +30,7 @@ flowchart LR
 
 **Import.** Authenticate before parsing. Stream through a bounded, verified ingress. Bind the normalized preview to owner, schema and revision. Keep file validation and cleanup consistent with [the upload contract](DATA_CONTRACT.md#lead-upload).
 
-**Scoring.** Snapshot the accepted import and artifact digest. Score bounded chunks outside the campaign lock. Under lock recheck owner, state, revision and input count before atomically publishing ranks and the [monitoring snapshot](ML_DESIGN.md#monitoring). Discard stale work. Duplicate commands return the committed version or an in-progress conflict.
+**Scoring.** Check the accepted import against the loaded model version and schema. Score bounded chunks outside the campaign lock. Under lock recheck owner, state, revision and input count before atomically publishing ranks and the [monitoring snapshot](ML_DESIGN.md#monitoring). Discard stale work. Duplicate commands return the committed version or an in-progress conflict.
 
 **Planning and outcomes.** Apply [the domain rules](BUSINESS_RULES.md) under the [transaction protocol](#transaction-protocol). Both entry methods use the same settlement operation. Resolve network ambiguity by reading committed results. Use one timestamped snapshot for each report.
 
@@ -38,24 +38,30 @@ flowchart LR
 
 ## Database
 
-Use opaque internal UUIDs, UTC event timestamps and campaign-local dates. [Wire units](#wire-names-and-units) also apply to storage. Use typed state and outcome values.
+The [Alembic migrations](../backend/migrations/versions) define the storage schema. Campaigns, leads and assignments use UUIDs. Store event timestamps in UTC, campaign dates in the local calendar and monetary balances in integer paisa. Predictions store the model version. The separate [serving bundle](ML_DESIGN.md#serving-bundle-and-explanations) contains the manifest, reference distributions and model documents.
 
 ```mermaid
 erDiagram
-  USERS ||--o{ SESSIONS : owns
+  USERS |o--o{ SESSIONS : owns
   USERS ||--o{ RESET_TOKENS : requests
   USERS ||--o{ CAMPAIGNS : manages
   CAMPAIGNS ||--o{ IMPORTS : receives
   IMPORTS ||--o{ LEADS : contains
   LEADS ||--o| PREDICTIONS : scores
-  MODEL_VERSIONS ||--o{ PREDICTIONS : supplies
+  IMPORTS ||--o{ IMPORT_ERRORS : diagnoses
+  LEADS ||--o| LEAD_CALL_STATE : tracks
   CAMPAIGNS ||--o{ DAILY_LISTS : schedules
-  DAILY_LISTS ||--|{ ATTEMPTS : assigns
+  DAILY_LISTS ||--o{ ATTEMPTS : assigns
   LEADS ||--o{ ATTEMPTS : receives
   ATTEMPTS ||--o{ OUTCOME_REVISIONS : records
   ATTEMPTS ||--|{ BUDGET_ENTRIES : funds
   USERS ||--o{ SCENARIOS : saves
-  CAMPAIGNS ||--o{ MONITORING_SNAPSHOTS : measures
+  USERS ||--o{ COMMAND_RECEIPTS : retains
+  USERS |o--o{ AUDIT_LOGS : performs
+  IMPORTS ||--o| MONITORING_SNAPSHOTS : measures
+  CAMPAIGNS ||--o{ REPORT_SNAPSHOTS : captures
+  CAMPAIGNS ||--o{ OUTCOME_IMPORTS : receives
+  OUTCOME_IMPORTS ||--o{ OUTCOME_IMPORT_ROWS : contains
 ```
 
 ### Relations and keys
@@ -67,26 +73,26 @@ Every owned relation carries `owner_id` or is reachable only through a checked p
 | users | normalized email, password hash | Unique normalized email. Demo sessions do not create users |
 | sessions | nullable owner, token digest, server-assigned role, created/last-seen/expiry times | Unique digest, owner and expiry indexes. Registered role requires an owner. Revocation deletes the row. CSRF is derived from the opaque session token |
 | reset_tokens | owner, digest, expiry, consumed time | Unique digest, one atomic consume |
-| campaigns | owner, settings from FR-01, state, revision, selected import, model, spent, reserved, completion reason and time | Owner/state index. Positive cost, capacity, duration, attempt cap. Budget check below |
+| campaigns | owner, settings from FR-01, state, revision, selected import, model, spent, reserved, completion reason and time | Owner and recency index. Positive cost, capacity, duration, attempt cap. Budget check below |
 | imports | campaign, status, schema version, preview expiry, counts, sanitized diagnostics | At most one accepted current import per campaign. No raw file |
 | import_errors | import, owner, campaign, logical record, known column, code and correction hint | Composite import ownership and keyset pagination. No uploaded values |
 | leads | campaign, import, anonymous ID, typed normalized features | Unique import and ID using bytewise collation. Eligible records only |
-| model_versions | version, digest, manifest, reference summaries, model card | Immutable unique version and digest |
 | predictions | campaign, lead, model, raw score, probability, rank | Unique campaign/lead and campaign/rank. Probability in [0,1], finite scores |
 | daily_lists | campaign, local date, capacity snapshot, cost snapshot | Unique campaign/date |
 | attempts | campaign, list, lead, slot, status, revision, effective outcome, occurred date, charge | Unique list/lead and list/slot. Partial uniqueness for one outstanding campaign/lead |
 | lead_call_state | campaign/owner/lead, consumed attempts, latest actual outcome/date, terminal flag, outstanding/latest assignment, history warning | Rebuilt from effective history after settlement/correction. Composite ownership links to leads and attempts |
-| outcome_revisions | attempt, revision, outcome, occurred date, actor, change time | Unique attempt/revision. Append only until retention expiry |
+| outcome_revisions | attempt, revision, outcome, occurred date, charge, change time | Unique attempt/revision. Append only until retention expiry |
 | budget_entries | campaign, attempt, revision, kind, reserved delta, spent delta | One entry per attempt/revision. Revision zero is reservation |
-| command_receipts | owner, operation, request key, input digest, result reference, expiry | Unique owner/operation/key. No raw bodies |
+| command_receipts | owner, operation, request key, input digest, result, expiry | Unique owner/operation/key. No raw bodies |
 | outcome_imports and outcome_import_rows | owner/campaign, request key, file digest, logical record, normalized pending command and safe result | Unique campaign/request key and import/record. Row result commits atomically with its settlement. Completed rows discard payload |
 | scenarios | owner, optional source reference, model version, settings, aggregate results | Owner/time index. No customer rows. Unlink on campaign removal |
-| monitoring_snapshots | campaign, model, reference version, sample size, aggregate bins, measured time | Campaign/time index, no raw features |
+| monitoring_snapshots | campaign, owner, import, model version, aggregate payload, measurement time | One per campaign. Removed with its source import |
+| report_snapshots | campaign, owner, creation time, pinned payload | Indexed by campaign, owner, creation time and ID. Removed with the campaign |
 | audit_logs | opaque actor and object references, event type, event time, request ID | Append-only for users. Time index. Exclude lead identifiers and secrets |
 
 ### Transaction protocol
 
-Lock the owner-scoped campaign first, then the list or attempt, then related mutable records in stable key order. All mutations that can race with completion, scoring or deletion take the same parent lock. Recheck lifecycle and revisions after acquisition. Store a successful command receipt in the transaction. A key reused with a different input digest conflicts.
+Coordinate with account deletion by locking the owner before the campaign. Then lock the list or attempt and related mutable records in stable key order. All mutations that can race with completion, scoring or deletion take the same parent lock. Recheck lifecycle and revisions after acquisition. Store a successful command receipt in the transaction. A key reused with a different input digest conflicts.
 
 Post a reservation at revision zero. Convert each [settlement or correction](BUSINESS_RULES.md#settlement-and-correction) to one signed pair of reserved and spent deltas. Write a unique entry even for an effective outcome change with zero deltas. An unchanged replay writes nothing.
 
@@ -94,15 +100,17 @@ Enforce spent ≥ 0, reserved ≥ 0 and spent + reserved ≤ total on the campai
 
 ### Deletion and evolution
 
-Delete lead-linked records, attempts, lists, receipts, diagnostics and ledger details together on campaign deletion or expiry. Retain only permitted aggregate summaries with explicit snapshot time. Preserve saved scenarios independently until owner deletion. Account deletion removes all owner data and revokes access. D12 covers audit unlinking. Test empty creation, upgrade from prior schema, ownership constraints, safe backfill and application rollback before destructive changes.
+Campaign deletion cascades to dependent imports, assignments, reports and ledger records. Expiry denies access immediately and removes dependent data in [bounded batches](#p10-local-release-implementation). A saved scenario survives loss of its source until deleted explicitly or through account deletion. D12 governs audit unlinking. Verify backfills and downgrade guards in an isolated schema.
 
 ## HTTP API
 
-All routes are relative to `/api/v1` behind the first-party proxy. Accounts, campaign/import/ranking, calling, explanations, simulation, analytics and reports are implemented locally through P9. Hosted and release gates remain in P10. For permitted transitions, validation and money see [the domain rules](BUSINESS_RULES.md). For lead and outcome formats see [the file contract](DATA_CONTRACT.md).
+The first-party proxy exposes a fixed allowlist of routes. The [domain rules](BUSINESS_RULES.md) govern transitions and money. The [data contract](DATA_CONTRACT.md) defines inputs and exports.
 
 ### Conventions
 
-Use JSON except for multipart CSV uploads and streamed CSV/PDF downloads. IDs are opaque text. Use ISO local dates, UTC instants with offset, integer minor units for currency and full-precision JSON numbers for scores. Return campaign revision, local date and state with every campaign mutation. Collection responses include items and a nullable next cursor. Proposed page size 50, maximum 200. Bind cursors to owner, filters, version and stable sort key.
+Paths below are relative to `/api/v1`. See the [router registration](../backend/app/main.py) for the runtime API.
+
+Use JSON except for multipart CSV uploads and streamed CSV/PDF downloads. IDs are opaque text. Use ISO local dates, UTC instants with offset, integer minor units for currency and full-precision JSON numbers for scores. Return campaign revision, local date and state with every campaign mutation. Collection responses include items and a nullable next cursor. Default page size 50, maximum 200. Bind cursors to owner, filters, version and stable sort key.
 
 All non-public resources require a current server session. Derive owner from that session. Require origin validation and CSRF protection on unsafe methods, including sign-in flows. Use `If-Match` with current campaign revision for edits and transitions. Supply `Idempotency-Key` for retryable commands. Match an existing receipt before treating a repeated successful command as stale. Do not let a receipt bypass current authorization.
 
@@ -110,7 +118,8 @@ All non-public resources require a current server session. Derive owner from tha
 
 | Method and path | Input | Successful response |
 |---|---|---|
-| GET /health, GET /ready | Public probe | Liveness or dependency readiness only, 503 if unready |
+| GET /health | Public probe | API liveness |
+| GET /ready | Public probe | Database, schema and model readiness. Returns 503 when unready |
 | GET /auth/session | Browser context | Role, expiry and CSRF bootstrap. Anonymous state before login |
 | POST /auth/signup | Email and password | 201 session summary and rotated cookie |
 | POST /auth/signin | Email and password | 200 session summary and secure cookie |
@@ -121,11 +130,12 @@ All non-public resources require a current server session. Derive owner from tha
 | GET /account | Registered session, no owner override | Own ID, normalized email and creation time |
 | DELETE /account | Fresh authentication and confirmation | 204 revoke and delete |
 | GET /samples/leads.csv | Current schema | Anonymous sample with version |
-| GET /models/{version} | Visible model version | Model card, quality, experiment and evaluation summaries |
+| GET /models | Current model | Verified evaluation aggregates, global SHAP and document availability |
+| GET /models/{version}/documents/{kind} | Version and document kind | Matching document and digest |
 
 ### Campaign commands
 
-Use `/campaigns/{id}` for C below. All references are owner-scoped. Demo access is limited to sample reads and unsaved simulation. An owner can read an archived record but cannot mutate its contents.
+Use `/campaigns/{campaign}` for C below. All references are owner-scoped. Demo access is limited to sample reads and unsaved simulation. An owner can read an archived record but cannot mutate its contents.
 
 | Method and path | Request | Result |
 |---|---|---|
@@ -144,16 +154,28 @@ Use `/campaigns/{id}` for C below. All references are owner-scoped. Demo access 
 | GET C/leads/{lead} | Internal lead reference | Authorized feature summary, rank and effective history |
 | GET C/leads/{lead}/explanation | Same version | SHAP baseline, contributions and scale or explicit unavailable reason |
 | POST C/daily-lists | Server determines local date | 201 new list, 200 existing list or no-work reason |
-| GET C/daily-lists/{date} | Local date and cursor | Slots, attempt IDs, revisions, status and totals |
+| GET C/daily-lists/{day} | Local date and cursor | Slots, attempt IDs, revisions, status and totals |
+| GET C/ledger | Campaign and pagination | Budget movements and reconciliation |
+| GET C/attempts/{attempt}/history | Assignment | Effective outcome and revision history |
+| GET C/outcomes/template.csv | List date | Editable outcome template with assignment revisions |
 | PUT C/attempts/{attempt}/outcome | Outcome code, occurred_on, revision | Accepted or unchanged, effective revision, charge difference and totals |
 | POST C/outcomes/import | Outcome CSV | Accepted, unchanged and rejected row results with counts and reasons |
-| POST C/simulate | Capacity, budget, cost, days and value | Unsaved scenario, assumptions, reach, expected and financial totals |
+| GET C/outcomes/imports/{batch} | Batch and pagination | Processing status and sanitized results |
+| POST C/outcomes/imports/{batch}/process | Start record | Results for the requested range |
+| POST C/simulate | One or two plans with capacity, budget, cost, days and value | Unsaved estimates for one source ranking |
 | GET C/estimates | Owner and locked campaign | As-of population counts, observed subscriptions and pending probability sum under FR-19/D08 |
 | POST C/scenarios | Name, inputs and ranking version | 201 server-calculated snapshot |
-| GET /scenarios, GET /scenarios/{id}, DELETE /scenarios/{id} | Owner and optional cursor | List, saved snapshot or 204 delete |
+| GET /scenarios | Owner and optional cursor | Saved scenario list |
+| GET /scenarios/{identity} | Saved scenario ID | Immutable scenario |
+| DELETE /scenarios/{identity} | Saved scenario ID | 204 delete |
 | GET /dashboard | Optional date filter | Owner totals with denominators and as-of time |
 | GET C/monitoring | Campaign scope | Drift, reference IDs, coverage, conversion and warnings |
-| GET C/exports/{kind} | ranking.csv, daily.csv with date, report.csv or report.pdf | Streamed attachment with safe filename and audited access |
+| POST C/reports | Empty JSON object and idempotency key | 201 immutable report |
+| GET C/reports | Cursor | Report history |
+| GET C/reports/{identity} | Report ID | Pinned aggregate snapshot |
+| GET C/exports/ranking.csv | Campaign | Full ranked CSV |
+| GET C/exports/daily.csv | List date | Assignment CSV |
+| GET C/exports/report.{kind} | `report_id` and format (csv or pdf) | Pinned report attachment |
 
 ### Wire names and units
 
@@ -163,7 +185,7 @@ Scenario input money remains safe-range integer paisa. Result money and fraction
 
 `GET C/leads/{lead}` and its `/explanation` alias return an owned, pinned prediction and feature inputs. The matching loaded bundle supplies grouped additive influences only after raw-score, probability and reconstruction checks at tolerance 1e-10. A missing, mismatched or unverifiable bundle returns an explicit unavailable explanation while preserving stored detail. The response declares Subscribed class and raw-log-odds scale, never calibrated percentage-point attribution.
 
-Migration `0004_scenarios` adds owner-cascaded aggregate snapshots. Its composite campaign/owner FK nulls only the campaign reference on source deletion; account deletion removes the snapshot. Downgrade refuses nonempty snapshots. Retain the additive schema for application rollback; destructive recovery and request-triggered 90-day purge remain P10 gates. The population definitions for `GET C/estimates` live in [the estimates rules](BUSINESS_RULES.md#estimates).
+Migration `0004_scenarios` adds owner-cascaded aggregate snapshots. Its composite campaign/owner FK nulls only the campaign reference on source deletion; account deletion removes the snapshot. Downgrade refuses nonempty snapshots. Keep the additive schema for application rollback. [Retention enforcement](#p10-local-release-implementation) applies to source campaigns. The population definitions for `GET C/estimates` live in [the estimates rules](BUSINESS_RULES.md#estimates).
 
 For FR-01 use `name`, `budget_minor`, `cost_per_call_minor`, `daily_capacity`, `start_date`, `duration_days`, `time_zone`, `value_per_subscription_minor`, `charge_failed_calls`, `retry_interval_days` and `max_attempts`. Apply the defaults in [campaign rules](BUSINESS_RULES.md) only when omitted. In particular, preserve an explicit false charging flag. A scenario overrides exactly the three money values, daily capacity and duration.
 
@@ -175,9 +197,9 @@ Campaign-summary timestamps are normalized to UTC ISO text with an explicit `+00
 
 For P6, send numeric `If-Match` on settings changes, upload, acceptance, scoring, transitions and deletion. JSON create, duplicate, accept, score and transition commands also require a UUID `Idempotency-Key`. Acceptance sends `{counts: {total, eligible, duplicate, invalid, restricted}}`, score sends `{}`, and deletion sends `{confirmation: "DELETE"}`. PATCH accepts only settings fields. A key replay returns the committed summary for 24 hours after current ownership checks. A different body or revision with that key returns 409. Client retries retain the key for the same unresolved command and never automatically replay a mutation. Expired receipts are purged in batches of at most 500 during command use.
 
-P6 locks the owner row with KEY SHARE before locking a campaign, coordinating with account deletion. Owned import/lead/prediction joins use composite campaign/owner keys. Scoring reads at most 50,001 rows as an integrity check, computes in chunks of 1,000 outside the parent lock, then rechecks state, import and revision under lock before publishing the complete ranking in one transaction. A return to Draft or deletion during computation prevents publication. One process-wide scoring slot rejects overlap with 429.
+The owner lock uses `FOR KEY SHARE` for campaign operations. Owned import/lead/prediction joins use composite campaign/owner keys. Scoring reads at most 50,001 rows as an integrity check, computes in chunks of 1,000 outside the parent lock, then rechecks state, import and revision under lock before publishing the complete ranking in one transaction. A return to Draft or deletion during computation prevents publication. One process-wide scoring slot rejects overlap with 429.
 
-List, ranking and diagnostics pages default to 50, maximum 200. Cursors bind owner, resource, revision where relevant and filters. Ranking search uses an exact case-sensitive `customer_id`. The ranking download holds a shared parent lock and a server cursor, emitting at most 500 records per batch. Fixed filenames, sanitized text fields and numeric outputs preserve the export boundary. The P6 workspace supports Draft, Validated, Scored and Draft-to-Archived actions. Activation and post-activation actions extend in P7.
+List, ranking and diagnostics pages default to 50, maximum 200. Cursors bind owner, resource, revision where relevant and filters. Ranking search uses an exact case-sensitive `customer_id`. The ranking download holds a shared parent lock and a server cursor, emitting at most 500 records per batch. Fixed filenames, sanitized text fields and numeric outputs preserve the export boundary. The workspace supports Draft, Validated, Scored and Draft-to-Archived actions.
 
 P7 adds `Active`, `Paused`, `Completed` and completed-to-archived transitions. Activation freezes the existing accepted ranking and initializes per-lead calling projections. Store activation/completion UTC timestamps and a stable completion-reason code. Resolve the campaign-local date after acquiring the parent lock. An automatic close commits even when a requested mutation is rejected; a nested savepoint rolls back only the rejected command. Completion never reopens automatically. Ranking reads and exports remain available after activation and completion.
 
@@ -193,7 +215,7 @@ Migration `0003_calling` is additive over P6. It uses composite ownership, one-p
 
 ### Errors and reconciliation
 
-Return stable code, safe message, request ID and optional field errors or current revision. Use 400 for unreadable input, 401 for expired sessions, 403 for demo/CSRF denial, 404 for unavailable or foreign objects, 409 for state, version, duplicate-key conflict or budget shortfall, 413 for size, 415 for media type, 422 for semantic validation, 429 for throttling and 503 for unavailable dependencies. Never return internal traces.
+Return stable code, safe message, request ID and optional field errors or current revision. Use 400 for unreadable input, 401 for expired sessions, 403 for demo/CSRF denial, 404 for unavailable or foreign objects, 409 for state, version, duplicate-key conflict or budget shortfall, 410 for expired previews or campaign data, 413 for size, 415 for media type, 422 for semantic validation, 429 for throttling and 503 for unavailable dependencies. Never return internal traces.
 
 Example recovery — after a timeout generating a list, read today's list. If absent, repeat with the same key. If a correction returns 409, fetch current attempt and totals before presenting a fresh confirmation. A syntactically valid bulk request returns per-row outcomes even when some rows fail. A structural error produces no writes.
 
@@ -244,7 +266,7 @@ For an ownership or secret incident, contain affected access, revoke relevant se
 
 ### Environments
 
-| Surface | Configuration to supply later | Readiness evidence |
+| Surface | Required configuration | Readiness evidence |
 |---|---|---|
 | Local and CI | Isolated PostgreSQL, throwaway accounts, synthetic inputs and pinned dependencies | Repeatable migrations and test reset |
 | Vercel frontend | Public app origin, private API destination, fixed proxy routes and cookie forwarding | Browser health check through the deployed origin, secure session round trip |
@@ -259,7 +281,7 @@ Do not copy production credentials into previews. Keep training dependencies and
 1. **P0.** Verify browser → Next.js proxy → FastAPI → local PostgreSQL. The proxy forwards the two versioned probes. Liveness confirms the API can respond. Readiness queries PostgreSQL and returns 503 when the database cannot be reached.
 2. **P4.** Verify the immutable artifact, runtime dependency lock, compatible schema, positive class order and fixed-input parity. Load one model. Measure peak memory with scoring and an on-demand explanation. Compare to actual host limits before authorizing promotion.
 3. **P5–P9.** Verify cookie forwarding, CSRF, trusted origin, owner separation, A6 delivery, demo restrictions, export streaming and local campaign date. Run migration and reconciliation tests on a separate database.
-4. **P10.** Record commit, schema, artifact, environment and prior known-good versions. Apply compatible migrations, verify readiness, deploy API then compatible frontend. Under D09, exercise a 10 MB multipart file and large export through the real hosted ingress. The default [Vercel Functions request limit](https://vercel.com/docs/functions/limitations) is 4.5 MB. Resolve hosted transport before release. Run the acceptance path with synthetic data and capture evidence from [the test plan](TEST_PLAN.md).
+4. **P10.** Record commit, schema, artifact, environment and prior known-good versions. Apply compatible migrations, verify readiness, deploy API then compatible frontend. Under D09, exercise a 10 MB multipart file and large export through the real hosted ingress. Check the [provider limits](https://vercel.com/docs/functions/limitations) for the selected routing path, including the multipart envelope. Resolve hosted transport before release. Run the acceptance path with synthetic data and capture evidence from [the test plan](TEST_PLAN.md).
 
 ### Performance and failure handling
 
@@ -269,7 +291,7 @@ Stop rollout on failed readiness, incompatible model, cross-owner access, duplic
 
 ### Continuous integration
 
-GitHub Actions should run locked lint, type and contract checks, isolated PostgreSQL migrations and Pytest suites, followed by Playwright smoke tests. Use synthetic model fixtures for parity. Routine CI must never receive holdout labels. Separate untrusted pull requests from credentialed releases. Record compatible versions, redact logs and retain only safe evidence. Require [the release checks](TEST_PLAN.md#release-gate) before promotion.
+The [CI workflow](../.github/workflows/ci.yml) runs separate backend, ML, shared and frontend jobs. It checks locked environments, types, migrations, Pytest suites, the frontend build and Chromium journeys. Use synthetic model fixtures for parity. Routine CI must never receive holdout labels. Separate untrusted pull requests from credentialed releases. Record compatible versions, redact logs and retain only safe evidence. Require [the release checks](TEST_PLAN.md#release-gate) before promotion.
 
 ## P9 analytics implementation
 

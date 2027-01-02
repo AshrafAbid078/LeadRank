@@ -4,16 +4,20 @@ export default function Chart({
   unit = "share",
 }: {
   caption: string;
-  rows: { label: string; value: number; reference?: number }[];
+  rows: { label: string; value: number | null; reference?: number | null }[];
   unit?: string;
 }) {
   const maximum = Math.max(
     unit === "share" ? 1 : 0,
-    ...rows.map((row) => Math.max(row.value, row.reference ?? 0)),
+    ...rows.map((row) => Math.max(row.value ?? 0, row.reference ?? 0)),
     0.000001,
   );
-  const show = (value: number) =>
-    unit === "share" ? (value * 100).toFixed(2) + "%" : value.toFixed(6);
+  const show = (value: number | null | undefined) =>
+    value == null
+      ? "Unavailable"
+      : unit === "share"
+        ? (value * 100).toFixed(2) + "%"
+        : value.toFixed(6);
   return (
     <div
       className="table-scroll"
@@ -39,16 +43,16 @@ export default function Chart({
               <th scope="row">{row.label}</th>
               <td>{show(row.value)}</td>
               {rows.some((item) => item.reference !== undefined) && (
-                <td>
-                  {row.reference === undefined
-                    ? "Unavailable"
-                    : show(row.reference)}
-                </td>
+                <td>{show(row.reference)}</td>
               )}
               <td>
                 <span className="comparison-bar" aria-hidden="true">
-                  <span style={{ width: (row.value / maximum) * 100 + "%" }} />
-                  {row.reference !== undefined && (
+                  {row.value !== null && (
+                    <span
+                      style={{ width: (row.value / maximum) * 100 + "%" }}
+                    />
+                  )}
+                  {row.reference != null && (
                     <span
                       className="reference-bar"
                       style={{ width: (row.reference / maximum) * 100 + "%" }}

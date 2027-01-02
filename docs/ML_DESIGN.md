@@ -1,6 +1,6 @@
 # ML design and selection protocol
 
-Review draft · ML-01–19 · D01–D03 and D11. Predict a historical term-deposit subscription among customers represented by the source campaigns. The operational decision is which leads to prioritize under a call limit. Subscription propensity cannot identify incremental conversions due to calling.
+ML-01–19 · [D01–D03 and D11](DECISIONS.md#decision-register). LeadRank estimates historical term-deposit subscription propensity to prioritize leads under a call limit. This protocol defines the controls used for [model selection](MODEL_IMPROVEMENT_REPORT.md) and [final evaluation](MODEL_EVALUATION.md).
 
 [Data and split](#information-boundary) · [Metrics](#ranking-unit) · [Group review](#group-review) · [Serving](#serving-bundle-and-explanations) · [Monitoring](#monitoring) · [Reports](#evidence-by-phase)
 
@@ -8,7 +8,7 @@ Review draft · ML-01–19 · D01–D03 and D11. Predict a historical term-depos
 
 1. Verify the [source contract](DATA_CONTRACT.md) and preserve original row ordinals. No random shuffle. Order is a proxy for time. Exact event dates and reliable customer linkage are absent.
 2. Before target exploration reserve the final partition. For N rows use cumulative floor boundaries at 60%, 70% and 85%. The P1 audit verified 41,188 records and retained the **one-based, inclusive** boundaries below. [Data quality report](DATA_QUALITY_REPORT.md)
-3. P1 may inspect development label rates by contiguous blocks and adjust internal boundaries with a recorded reason before fitting. Never move the holdout to improve its composition. Keep the final label file outside notebooks, dashboards, demos and routine CI.
+3. The audit examined contiguous development blocks and retained the original boundaries. Never move the holdout to improve its composition. Keep the final label file outside notebooks, dashboards, demos and routine CI.
 
 | Partition | Rows if N = 41,188 | Count | Allowed use |
 |---|---|---:|---|
@@ -29,10 +29,10 @@ Remove `duration`, `campaign`, `y`, row order, IDs and restriction flags before 
 
 ## Backtesting and search
 
-- Proposed expanding windows use the first 40%, 55%, 70% and 85% of the training partition as prefixes. Evaluate on the next 15% each time with floor boundaries. Discard the model after each fold. Verify non-overlap of each fold's fit and evaluation rows.
+- The expanding windows use the first 40%, 55%, 70% and 85% of the training partition as prefixes. Evaluate on the next 15% each time with floor boundaries. Discard the model after each fold. Verify non-overlap of each fold's fit and evaluation rows.
 - Use a uniform random ordering with a fixed seed, Logistic Regression, Random Forest, XGBoost and CatBoost. Use a training-prevalence constant if a probability baseline is needed. Random rank keys are never probabilities.
-- Proposed seed 1729, deterministic worker limits and pinned versions. Record seed exceptions, failed trials and elapsed time. Limit each trainable family to 50 candidate configurations total across feature variants. Count defaults and ablations. Reserve at least one matched comparison per ablation.
-- Proposed search ranges include logistic C 0.01–100 on a log scale, forest depth 4–16 and minimum leaf size 5–100, boosted depth 3–8, learning rate 0.02–0.2 and 100–600 trees. Cap memory and log actual settings. Keep early stopping strictly inside the training prefix.
+- Use seed 1729, deterministic worker limits and pinned versions. Record seed exceptions, failed trials and elapsed time. Limit each trainable family to 50 candidate configurations total across feature variants. Count defaults and ablations. Reserve at least one matched comparison per ablation.
+- The [search grid](../ml/configs/p3.toml) specifies three settings per family. The [experiment report](MODEL_IMPROVEMENT_REPORT.md#search-and-availability) records the number of configurations, worker limits and feature ablations.
 - Select settings by mean fold Precision@100 on complete groups. Refit the chosen configuration per candidate on training only. Fit sigmoid and isotonic mappings on calibration only. Preserve the base model for validation and final evaluation.
 
 ## Evaluation and freeze
@@ -51,7 +51,7 @@ For each finalist show a row per fold and validation batch with counts, positive
 
 Preserve original partition order, split into consecutive non-overlapping groups, then rank **inside each group**. Use complete groups of 1,000 and K = 100 for the primary macro mean. Repeat at 500 and 2,000 and on the whole partition as one group. Report size, positive count and optional metrics of each short tail separately, excluding it from complete-group means. The whole-partition result includes the tail.
 
-Under D01 the primary validation view has six complete groups plus 178 records. The sealed test partition has six complete groups plus 179. Test group outcomes remain reserved for P4.2.
+Under D01 the primary validation view has six complete groups plus 178 records. The final partition has six complete groups plus 179. The [published P4.2 results](MODEL_EVALUATION.md) report the tail separately.
 
 | Measure | Definition and undefined cases |
 |---|---|
@@ -60,7 +60,7 @@ Under D01 the primary validation view has six complete groups plus 178 records. 
 | Lift@100 | Precision@100 divided by group prevalence. Undefined with zero prevalence |
 | PR-AUC | Report average precision using recall increments and identify this convention |
 | ROC-AUC | Area under the ROC from raw scores. Require both classes for discrimination comparisons |
-| F1 | Twice TP divided by twice TP plus FP plus FN, with proposed fixed probability threshold 0.5. Report undefined if denominator is zero |
+| F1 | Twice TP divided by twice TP plus FP plus FN, with fixed probability threshold 0.5. Report undefined if denominator is zero |
 | Brier and log loss | Mean squared probability error and mean negative log likelihood. Clip only for logarithms at 1e−15 and 1−1e−15 |
 | Calibration curve | Ten fixed equal-width probability bins, inclusive of 1 in the last bin. Publish counts, means and observed rates. Mark empty bins |
 
@@ -68,7 +68,7 @@ Use full-precision probabilities. Publish whole-partition discrimination and cal
 
 ## Random baseline and uncertainty
 
-Within each group, expected random precision equals prevalence. Also summarize seeded random permutations on identical rows with the seed and repetition count recorded in advance (proposed 1,000). Compare paired model-minus-baseline group differences. For each primary summary report mean, min, max and a proposed 95% percentile interval from 10,000 bootstrap draws of complete group IDs with replacement, seed 1729. Preserve pairing. Six ordered groups may be dependent. Treat intervals as descriptive and show every group.
+Within each group, expected random precision equals prevalence. Also summarize seeded random permutations on identical rows with the seed and repetition count recorded in advance (1,000 repetitions). Compare paired model-minus-baseline group differences. For each primary summary report mean, min, max and a descriptive 95% percentile interval from 10,000 bootstrap draws of complete group IDs with replacement, seed 1729. Preserve pairing. Six ordered groups may be dependent. Treat intervals as descriptive and show every group.
 
 **Hand check.** A synthetic group of 1,000 contains 80 positives and 20 in the first 100. Precision is 0.20, recall 0.25, prevalence 0.08 and lift 2.5. These figures only test the evaluator.
 
@@ -76,7 +76,7 @@ Within each group, expected random precision equals prevalence. Also summarize s
 
 Use fixed validation batches, the same ranking capacity and paired rows for A and A without age and marital. Hold model family, folds and seed fixed for the ablation. Refit preprocessing after removing fields. Keep group fields in a separate evaluation view indexed by ordinal. Do not send them to a reduced estimator. Document any independently tuned comparison separately.
 
-Proposed descriptive age bands are under 30, 30–44, 45–59 and 60+. Preserve each recorded marital category, including unknown. Examine intersections only where supported. Proposed display floor is 30 rows per cell and 10 positives for sensitivity rates. This is a reporting heuristic, not a guarantee of privacy or precision. Do not back-calculate suppressed cells from displayed totals.
+Descriptive age bands are under 30, 30–44, 45–59 and 60+. Preserve each recorded marital category, including unknown. Examine intersections only where supported. The [group analysis](../ml/src/leadrank_training/fairness.py) suppresses groups below 30 rows, precision below 30 selections and recall below 10 positives. This is a reporting heuristic, not a guarantee of privacy or precision. Do not back-calculate suppressed cells from displayed totals.
 
 | Measure by group | Denominator | What to inspect |
 |---|---|---|
@@ -93,11 +93,11 @@ Publish signed differences from overall rates, matched ablation changes and vari
 
 Bundle the exact input schema, preprocessing, estimator, mapping, output class order, versions, dependency lock, digests, split manifest, thresholds, reference distributions and known-input checks. Verify provenance, finite score, probability bounds, deterministic order and offline/API parity before promotion. Use trusted immutable artifacts only. Record model version on every ranking.
 
-Compute global mean absolute SHAP on a fixed development sample with the background, transformed feature grouping and output scale recorded. Compute individual contributions only on demand for the matching version. Check base plus contributions against the explained raw output in its declared units. Never decompose the displayed calibrated percentage or imply causation. Benchmark the loaded API, parser, scoring and lazy explanations together before P4 exits.
+Compute global mean absolute SHAP on a fixed development sample with the background, transformed feature grouping and output scale recorded. Compute individual contributions only on demand for the matching version. Check base plus contributions against the explained raw output in its declared units. Never decompose the displayed calibrated percentage or imply causation. The [resource rehearsal](MODEL_CARD.md#local-resource-rehearsal) covers the loaded API, parser, scoring and on-demand explanations.
 
 ## Monitoring
 
-Proposed for §9 and P9. Recompute feature and score aggregates on scoring. Reconcile outcome metrics when a report opens. Include campaign snapshot time, model version, baseline digest, population size and cohort definition with every comparison.
+Section 9 of the requirements governs monitoring. Recompute feature and score aggregates on scoring. Reconcile outcome metrics when a report opens. Include campaign snapshot time, model version, baseline digest, population size and cohort definition with every comparison.
 
 | Signal | Reference and population | Computation | Interpretation |
 |---|---|---|---|
@@ -126,20 +126,20 @@ Pre-exclusion missing, unknown and unseen counts are recorded while parsing ever
 
 ## Evidence by phase
 
-Create a report only when measured evidence exists. Never record example counts or planned thresholds as observed results. Make the required ML-19 summaries accessible from the application by version.
+The API serves version-matched aggregate documents under ML-19. Synthetic fixtures carry separate labels. The public documents summarize each stage of the evaluation.
 
-| Phase | Deliverable when ready | Minimum evidence |
+| Phase | Published record | Minimum evidence |
 |---|---|---|
-| P1 | Data quality report | Source, license, digests, parser, schema, row reconciliation, missingness, duplicates, development class balance and shift by ordinal, leakage review and frozen split |
-| P2–P3 | Experiment comparison | [Trial records](#trial-record), paired feature ablations, calibration alternatives, failed trials, runner-up, eligible winner and replay evidence |
-| P3 | Group sensitivity report | [Group review](#group-review), support and suppressed cells, paired differences, limitations and decision |
-| P4 | Final evaluation | Freeze ID, operator, date, artifact digest, seeds, actual batch counts, tails, random comparison, uncertainty, discrimination, reliability and limitations |
-| P4 | Model card | Intended population and excluded uses, attribution, version, input manifest, selection, final evidence, explanation scale, fairness, resources, monitoring and rollback reference |
+| P1 | [Data quality](DATA_QUALITY_REPORT.md) | Source, license, digests, parser, schema, row reconciliation, missingness, duplicates, development class balance and shift by ordinal, leakage review and frozen split |
+| P2–P3 | [Baseline](EXPERIMENT_REPORT.md) and [selection](MODEL_IMPROVEMENT_REPORT.md) | [Trial records](#trial-record), paired feature ablations, calibration alternatives, failed trials, runner-up, eligible winner and replay evidence |
+| P3 | [Group sensitivity](MODEL_IMPROVEMENT_REPORT.md#group-sensitivity) | [Group review](#group-review), support and suppressed cells, paired differences, limitations and decision |
+| P4 | [Final evaluation](MODEL_EVALUATION.md) | Freeze ID, operator, date, artifact digest, seeds, actual batch counts, tails, random comparison, uncertainty, discrimination, reliability and limitations |
+| P4 | [Model card](MODEL_CARD.md) | Intended population and excluded uses, attribution, version, input manifest, selection, final evidence, explanation scale, fairness, resources, monitoring and rollback reference |
 
-Run the final comparisons together once. Preserve access logs, partial output and any incident if interrupted. Never silently repeat or select another model after seeing test labels. Publish an underperforming result too.
+The single final evaluation is complete. Preserve the access record and use saved aggregate metrics for reporting. Repeating this evaluation or selecting a new candidate on the same final outcomes would invalidate the holdout.
 
 ## Interpretation limits
 
-The proposed [UCI data](https://doi.org/10.24432/C5K306) comes from Portuguese campaigns in 2008–2010. File order approximates time and repeated customers may cross boundaries. Historical selection and sparse final labels limit comparisons to the wider population. Drift can impair calibration. Correlated inputs can shift SHAP contributions. Removing age and marital status alone cannot establish fairness.
+The [UCI data](https://doi.org/10.24432/C5K306) comes from Portuguese campaigns in 2008–2010. File order approximates time and repeated customers may cross boundaries. Historical selection and sparse final labels limit comparisons to the wider population. Drift can impair calibration. Correlated inputs can shift SHAP contributions. Removing age and marital status alone cannot establish fairness.
 
 Restrict use to marketing scenarios. Scores provide no evidence of incremental revenue, suitability for credit or validated performance in Bangladesh. A real pilot needs local validation, a contact permission process and governance review. Anonymous IDs still carry re-identification risk when paired with customer attributes.

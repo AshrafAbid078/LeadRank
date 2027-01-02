@@ -198,6 +198,10 @@ export default function ReportsWorkspace({
       <Link href="/campaigns">Back to campaigns</Link>
       <p className="eyebrow">Measured activity and planning estimates</p>
       <h1>Analytics and reports</h1>
+      <p className="muted">
+        Review recorded outcomes and compare the current lead mix with the
+        reference. Pin a snapshot before sharing the same results as CSV or PDF.
+      </p>
       <p role="status">{message}</p>
       <label>
         Report campaign

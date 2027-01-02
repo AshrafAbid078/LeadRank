@@ -4,7 +4,7 @@ test("demo dashboard and verified model reports are readable without creating re
 }) => {
   await page.goto("/sign-in");
   await page.getByRole("button", { name: "Explore demo", exact: true }).click();
-  await expect(page).toHaveURL(/\/account$/);
+  await expect(page).toHaveURL(/\/campaigns\/[^/]+\/ranking$/);
   await page.getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(
     page.getByText("No final outcomes", { exact: true }),
@@ -94,6 +94,7 @@ test("demo dashboard and verified model reports are readable without creating re
   const expired = await page.request.get("/api/v1/dashboard");
   expect(expired.status()).toBe(401);
   expect((await expired.json()).code).toBe("session_expired");
+  await page.getByText("Menu", { exact: true }).click();
   await page.getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await page.goBack();

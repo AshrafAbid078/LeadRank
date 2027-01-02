@@ -1,6 +1,6 @@
 # P4 final model evaluation
 
-One frozen evaluation completed at 2026-12-31T20:03:01.589100+00:00. The owner requested full P4. The final access marker and completion receipt are stored with the private holdout outside the repository. The evaluator created its exclusive marker before opening the final CSV. Subsequent execution is rejected. Publication and notebook execution use these saved aggregates.
+One frozen evaluation completed at 2026-12-31T20:03:01.589100+00:00. The final access marker and completion receipt are stored with the private holdout outside the repository. The evaluator created its exclusive marker before opening the final CSV. Subsequent execution is rejected. Publication and notebook execution use these saved aggregates.
 
 ## Final cohort and primary result
 
@@ -35,6 +35,6 @@ The probability sum over all final rows is 822.4, versus 2,376 observed subscrip
 
 ## Evidence
 
-The complete calibration-bin table, all K metrics, robustness groups and random permutation summaries are in artifacts/experiments/p4-final/metrics.json. The evaluation records the selected artifact digest, evaluator digest, split, configuration, environment and seed. Frozen input and selection are in the [P3 report](MODEL_IMPROVEMENT_REPORT.md). The [P4 notebook](../ml/notebooks/p4_final_evaluation.ipynb) visualizes the saved result.
+The private aggregate file `artifacts/experiments/p4-final/metrics.json` contains the calibration bins, all K metrics, robustness groups and random permutation summaries. The evaluation records the selected artifact digest, evaluator digest, split, configuration, environment and seed. Frozen input and selection are in the [P3 report](MODEL_IMPROVEMENT_REPORT.md). The [P4 notebook](../ml/notebooks/p4_final_evaluation.ipynb) visualizes the saved result.
 
 Final metrics SHA-256 ceabcaae2398332d34b8b8a807495f1908f6f2284789196e64a94311a3abce41.

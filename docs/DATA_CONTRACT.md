@@ -1,8 +1,8 @@
 # File and prediction contracts
 
-Draft for FR-02–09, FR-12, FR-16 and SEC-06/07. Confirm D04 and D09 before implementation. The deployed model manifest owns the ordered feature list and supported categories. [Field meanings](#field-dictionary) and [test cases](TEST_PLAN.md) accompany this contract.
+FR-02–09, FR-12, FR-16 and SEC-06/07 govern these interfaces. The loaded model declares the ordered inputs and category domains. See the [field dictionary](#field-dictionary) and [test cases](TEST_PLAN.md#product-and-transaction-tests).
 
-P6 implements the D04 review defaults locally. D04/D05 remain owner-review items and D09 remains a hosted-release gate. The current `leadrank-v1` sample requires, in order, `job`, `education`, `default`, `housing`, `loan`, `pdays`, `previous` and `poutcome`, plus `customer_id`. Age and marital status are omitted by the frozen model. The sample endpoint returns `X-LeadRank-Model-Version` and `X-LeadRank-Schema-ID`. A different configured model supplies its own declared input subset.
+The [decision register](DECISIONS.md#decision-register) tracks upload defaults and hosted transport verification. The current `leadrank-v1` sample requires, in order, `job`, `education`, `default`, `housing`, `loan`, `pdays`, `previous` and `poutcome`, plus `customer_id`. Age and marital status are omitted by the frozen model. The sample endpoint returns `X-LeadRank-Model-Version` and `X-LeadRank-Schema-ID`. A different configured model supplies its own declared input subset.
 
 ## Offline input
 
@@ -12,9 +12,9 @@ Generate sample IDs from a separate opaque sequence. Remove target, blocked fiel
 
 ## Lead upload
 
-- One accepted CSV per campaign. Use UTF-8 with optional BOM, comma delimiter, conventional double quoting, LF or CRLF. Proposed FR-06 boundaries are 10,000,000 file bytes and 50,000 data records, excluding the header. Enforce both while reading. Apply the same safety ceiling to outcome uploads.
+- One accepted CSV per campaign. Use UTF-8 with optional BOM, comma delimiter, conventional double quoting, LF or CRLF. FR-06 boundaries are 10,000,000 file bytes and 50,000 data records, excluding the header. Enforce both while reading. Apply the same safety ceiling to outcome uploads.
 - Require unique, case-sensitive headers after trimming. Require `customer_id` and every manifest input. Accept optional `do_not_contact` with true/false or 1/0. An omitted column means false. A present blank or unknown flag is unsafe and excludes the record.
-- Keep IDs as trimmed case-sensitive text. Proposed format is 1–64 ASCII letters, digits, hyphens or underscores. Reject empty IDs. Never derive IDs from names or phone numbers. Ask for opaque identifiers and warn that automated checks cannot guarantee anonymity.
+- Keep IDs as trimmed case-sensitive text. The format allows 1–64 ASCII letters, digits, hyphens or underscores. Reject empty IDs. Never derive IDs from names or phone numbers. Ask for opaque identifiers and warn that automated checks cannot guarantee anonymity.
 - Normalize category whitespace and case against the dictionary. Explicit `unknown` is a valid category only where listed. Empty required cells, non-finite numbers, fractional counts and out-of-domain categories are invalid. Preserve allowed-but-unseen training categories through a versioned fallback.
 - Discard undeclared columns before persistence or scoring. Warn about discarded columns without echoing arbitrary headers or values. Blocked features, labels and contact details cannot enter the model. Reject recognizable personal identifiers in allowed fields. Do not log file contents or client filenames.
 
@@ -31,32 +31,29 @@ Generate sample IDs from a separate opaque sequence. Remove target, blocked fiel
 
 Number logical records from 2 after the header. A quoted line break does not add a record. Report row, known column or column index, stable error code and correction hint, never raw values. Count a row once using precedence duplicate → invalid → restricted, while retaining all reasons. Reconcile total records to eligible plus the three disjoint exclusions.
 
-Propose a preview ID bound to owner, campaign revision and schema. Retain only normalized eligible records and sanitized diagnostics until acceptance or expiry. Discard raw bytes immediately after parsing, including on error. A new preview invalidates the previous one. Explicit acceptance locks the import. Replacement requires a return to Draft and invalidation of derived results.
+Each preview ID binds the owner, campaign revision and schema. Retain only normalized eligible records and sanitized diagnostics until acceptance or expiry. Discard raw bytes immediately after parsing, including on error. A new preview invalidates the previous one. Explicit acceptance locks the import. Replacement requires a return to Draft and invalidation of derived results.
 
-P6 previews expire after 30 minutes. Acceptance requires the exact five counts displayed by the preview and at least one eligible lead. Settings edits invalidate an unaccepted preview. Expired previews cannot be accepted or read through the diagnostics endpoint. Opening a campaign removes its expired preview. Each registered campaign-list request also removes at most one expired preview for that owner, using a nonblocking parent lock. Accepted rows follow [completed-data retention](BUSINESS_RULES.md#completed-data-retention) and campaign/account deletion.
+Previews expire after 30 minutes. Acceptance requires the exact five counts displayed by the preview and at least one eligible lead. Settings edits invalidate an unaccepted preview. Expired previews cannot be accepted or read through the diagnostics endpoint. Opening a campaign removes its expired preview. Each registered campaign-list request also removes at most one expired preview for that owner, using a nonblocking parent lock. Accepted rows follow [completed-data retention](BUSINESS_RULES.md#completed-data-retention) and campaign/account deletion.
 
-## P10 expiry and recovery responses
+The multipart envelope has a separate 65,536-byte allowance and accepts exactly one `file` part without extra fields. Accepted part media types are `text/csv`, `application/csv` and `application/vnd.ms-excel`. Filename extensions do not establish trust and filenames never become storage paths. The parser closes spooled raw files on success, failure and disconnect. Only normalized eligible features and sanitized diagnostics enter PostgreSQL.
 
-Owned campaign operations return HTTP 410 with stable code `campaign_data_expired` when the completed-data retention guard rejects access. This is distinct from `preview_expired`. The response contains a safe message and request ID, without expired rows. Foreign ownership still yields 404 before an expiry disclosure. Saved scenario endpoints remain independently readable. Expired/revoked authenticated sessions return 401 `session_expired`; incorrect login credentials retain their ordinary authentication error and do not signal workspace revocation. Private responses and errors use `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Request-ID`. [Enforcement and readiness](SYSTEM_ARCHITECTURE.md#p10-local-release-implementation)
+Integer feature cells accept finite whole-number spellings such as `1` and `1.0`, within the field minimum and the JSON safe-integer ceiling of 9,007,199,254,740,991. As a conservative identifier check, the parser rejects IDs made entirely of 10–15 digits as phone-like. Other IDs still require the stated ASCII format. This heuristic cannot prove anonymity and can reject a legitimate numeric identifier. Use an opaque prefixed ID instead. Diagnostics paginate with a default of 50 and a maximum of 200 entries, and never echo an uploaded value or arbitrary extra header.
 
-P6 applies the inclusive 10,000,000-byte and 50,000-record boundaries. The multipart envelope has a separate 65,536-byte allowance and accepts exactly one `file` part without extra fields. Accepted part media types are `text/csv`, `application/csv` and `application/vnd.ms-excel`. Filename extensions do not establish trust and filenames never become storage paths. The parser closes spooled raw files on success, failure and disconnect. Only normalized eligible features and sanitized diagnostics enter PostgreSQL.
+## Example for leadrank-v1
 
-Integer feature cells accept finite whole-number spellings such as `1` and `1.0`, within the field minimum and the JSON safe-integer ceiling of 9,007,199,254,740,991. As a conservative identifier check, P6 rejects IDs made entirely of 10–15 digits as phone-like. Other IDs still require the stated ASCII format. This heuristic cannot prove anonymity and can reject a legitimate numeric identifier. Use an opaque prefixed ID instead. Diagnostics paginate with a default of 50 and a maximum of 200 entries, and never echo an uploaded value or arbitrary extra header.
+This synthetic file matches the eight-input model. Only LR_001 is eligible. LR_002 has an explicit contact restriction. Use the sample endpoint to obtain the header for the active version.
 
-## Example for the full A manifest
-
-| customer_id | age | job | marital | education | default | housing | loan | pdays | previous | poutcome | do_not_contact |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| LR_001 | 39 | services | single | high.school | no | yes | no | 999 | 0 | nonexistent | false |
-| LR_002 | 51 | technician | married | professional.course | unknown | no | no | 7 | 1 | success | true |
-
-Synthetic check. Only LR_001 reaches inference. A model that drops age and marital must omit those columns from its sample and required fields.
+```csv
+customer_id,job,education,default,housing,loan,pdays,previous,poutcome,do_not_contact
+LR_001,services,high.school,no,yes,no,999,0,nonexistent,false
+LR_002,technician,professional.course,unknown,no,no,7,1,success,true
+```
 
 ## Outcomes and exports
 
 Outcome CSV requires `attempt_id`, `revision`, `outcome` and `occurred_on` (campaign-local ISO date). Outcome codes are `subscribed`, `not_subscribed`, `no_response`, `call_failed`, `not_contacted`. For a release use the list date. Reject extra ambiguous fields or multiple occurrences of one attempt within a file. Check ownership and revision per row. Report accepted, unchanged and rejected counts plus a reason for each rejection. See [outcome rules](BUSINESS_RULES.md).
 
-P7 requires exactly those four unique trimmed headers. Decode UTF-8 with an optional BOM and use the same strict CSV structure checks and inclusive file/record ceilings as lead uploads. Bad quoting, wrong field count or invalid encoding causes no settlement. Invalid values, stale conflicting revisions, foreign attempts and every occurrence of a duplicated attempt are row rejections. An identical current outcome and occurrence date is unchanged. Diagnostics return logical record number and a safe reason, without echoing uploaded values.
+Require exactly those four unique trimmed headers. Decode UTF-8 with an optional BOM and use the same strict CSV structure checks and inclusive file/record ceilings as lead uploads. Bad quoting, wrong field count or invalid encoding causes no settlement. Invalid values, stale conflicting revisions, foreign attempts and every occurrence of a duplicated attempt are row rejections. An identical current outcome and occurrence date is unchanged. Diagnostics return logical record number and a safe reason, without echoing uploaded values.
 
 The outcome-template download uses current attempt revisions. Its pending outcome cell is blank so the owner must select the actual result before importing. Do not feed the wider daily-list export directly to the four-column import. The daily export retains numeric score, probability, revision, sequence and `charge_minor` values; text is spreadsheet-safe. It also carries `history_warning` so a historical correction is visible in a saved list.
 
@@ -119,12 +116,16 @@ Campaign duration in settings uses `duration_days`. It never enters the estimato
 
 ## Scenario and explanation outputs
 
-P8 snapshot inputs are strict integer-paisa money and positive integer capacity/duration values. Scenario aggregate money and fractional expectations travel as decimal strings so the client preserves large amounts. Snapshots contain no customer IDs, feature inputs or per-customer outcomes. Their source reference may become null while results remain readable. See [API representation](SYSTEM_ARCHITECTURE.md#wire-names-and-units) and [estimate definitions](BUSINESS_RULES.md#estimates).
+Snapshot inputs are strict integer-paisa money and positive integer capacity/duration values. Scenario aggregate money and fractional expectations travel as decimal strings so the client preserves large amounts. Snapshots contain no customer IDs, feature inputs or per-customer outcomes. Their source reference may become null while results remain readable. See [API representation](SYSTEM_ARCHITECTURE.md#wire-names-and-units) and [estimate definitions](BUSINESS_RULES.md#estimates).
 
 Owned lead detail exposes only that lead's accepted inputs and pinned prediction. Available explanations declare Subscribed and raw log-odds, with baseline and grouped contributions verified against the stored score. Unavailable/mismatched versions return an explicit reason rather than substituting a newer model. These influences are neither causal effects nor a decomposition of calibrated percentage probability. [Serving contract](ML_DESIGN.md#serving-bundle-and-explanations)
 
 ## P9 aggregate quality and report outputs
 
-For structurally valid uploads P9 retains `rows_examined` and per-input missing, unknown and unseen counts across all data rows before eligibility exclusions. It retains no rejected values. Older imports use null metadata and show unavailable. The [monitoring extension](ML_DESIGN.md#p9-reference-extension) declares fixed bins, model/source digests and complete reference counts.
+For structurally valid uploads the API retains `rows_examined` and per-input missing, unknown and unseen counts across all data rows before eligibility exclusions. It retains no rejected values. Older imports use null metadata and show unavailable. The [monitoring extension](ML_DESIGN.md#p9-reference-extension) declares fixed bins, model/source digests and complete reference counts.
 
 Pinned `leadrank-report-v1` payloads include UTC as-of time, opaque report/campaign IDs, model version, source revision, aggregate balances/populations/rates, input reconciliation, original-ranking forecast and monitoring bins. They contain no customer IDs, per-customer predictions or feature rows. CSV and PDF consume the same payload and expose the same report ID. Full forecast precision is retained in decimal strings; undefined rates remain null with a reason. [Reporting rules](BUSINESS_RULES.md#reporting-populations-and-snapshots) and [API representation](SYSTEM_ARCHITECTURE.md#p9-analytics-implementation) own the semantics and enforcement.
+
+## P10 expiry and recovery responses
+
+Owned campaign operations return HTTP 410 with stable code `campaign_data_expired` when the completed-data retention guard rejects access. This is distinct from `preview_expired`. The response contains a safe message and request ID, without expired rows. Foreign ownership still yields 404 before an expiry disclosure. Saved scenario endpoints remain independently readable. Expired/revoked authenticated sessions return 401 `session_expired`; incorrect login credentials retain their ordinary authentication error and do not signal workspace revocation. Private responses and errors use `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Request-ID`. [Enforcement and readiness](SYSTEM_ARCHITECTURE.md#p10-local-release-implementation)

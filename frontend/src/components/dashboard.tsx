@@ -42,38 +42,25 @@ export default function Dashboard() {
   }
   return (
     <main>
-      <p className="eyebrow">Owner workspace</p>
-      <h1>Dashboard</h1>
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">
+            {data?.demo ? "Synthetic demo" : "Campaign workspace"}
+          </p>
+          <h1>Dashboard</h1>
+          <p className="muted">
+            See what needs attention and resume campaign work.
+          </p>
+        </div>
+        {data && !data.demo && (
+          <Link href="/campaigns/new" className="primary">
+            New campaign
+          </Link>
+        )}
+      </div>
       <p role="status">{message}</p>
-      <form className="toolbar" onSubmit={filter}>
-        <label>
-          Campaigns created from (UTC)
-          <input
-            type="date"
-            value={start}
-            onChange={(e) => setStart(e.target.value)}
-          />
-        </label>
-        <label>
-          Campaigns created through (UTC)
-          <input
-            type="date"
-            value={end}
-            onChange={(e) => setEnd(e.target.value)}
-          />
-        </label>
-        <button className="secondary">Apply date filter</button>
-      </form>
-      <button className="secondary" onClick={() => setRefresh(refresh + 1)}>
-        Refresh dashboard
-      </button>
       {data && (
         <>
-          <p>
-            {data.demo ? "Synthetic demo · " : ""}As of{" "}
-            {new Date(data.asOf).toLocaleString()}
-          </p>
-          <p>{data.cohort}</p>
           <div className="card-grid">
             <section className="panel">
               <h2>Campaigns</h2>
@@ -84,49 +71,94 @@ export default function Dashboard() {
                 </p>
               ))}
             </section>
-            <section className="panel">
+            <section className="panel context-panel">
               <h2>Outstanding work</h2>
-              <p>{data.heldCustomers} held customer assignments</p>
+              <p className="stat">{data.heldCustomers}</p>
+              <p>Assignments awaiting an outcome</p>
               <p>{data.conflicts} conflicting final histories</p>
               <Link href="/campaigns">Open campaigns</Link>
             </section>
           </div>
-          <RateCards rates={data.rates} />
-          <section className="panel">
-            <h2>Selected campaign budgets</h2>
-            <p>
-              Aggregated campaign settings and ledger counters; each campaign
-              has its own budget.
-            </p>
-            <dl className="scenario-totals">
-              {Object.entries(data.balances).map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{money(value)}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-          <section className="panel">
-            <h2>Recent campaigns</h2>
-            {data.recent.length ? (
-              <ul>
-                {data.recent.map((item) => (
-                  <li key={item.id}>
-                    <Link href={"/campaigns/" + item.id}>{item.name}</Link> ·{" "}
-                    {item.state} · {item.modelVersion ?? "Not scored"}
-                  </li>
+          <div className="work-columns">
+            <section className="panel">
+              <h2>Recent campaigns</h2>
+              {data.recent.length ? (
+                <ul className="recent-campaigns">
+                  {data.recent.map((item) => (
+                    <li key={item.id}>
+                      <div>
+                        <Link href={"/campaigns/" + item.id}>{item.name}</Link>
+                        <p className="muted">
+                          {item.modelVersion ?? "Not scored"}
+                        </p>
+                      </div>
+                      <span className="badge">{item.state}</span>
+                      {data.demo && (
+                        <Link
+                          className="secondary"
+                          href={"/campaigns/" + item.id + "/ranking"}
+                        >
+                          View sample ranking
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <>
+                  <p>No campaigns in this date interval.</p>
+                  <Link href="/campaigns/new">Create a campaign</Link>
+                </>
+              )}
+            </section>
+            <section className="panel">
+              <h2>Selected campaign budgets</h2>
+              <p>
+                Ledger totals for the selected campaigns. Each campaign manages
+                its own budget.
+              </p>
+              <dl className="scenario-totals">
+                {Object.entries(data.balances).map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{money(value)}</dd>
+                  </div>
                 ))}
-              </ul>
-            ) : (
-              <>
-                <p>No campaigns in this date interval.</p>
-                <Link href="/campaigns/new">Create a campaign</Link>
-              </>
-            )}
-          </section>
+              </dl>
+            </section>
+          </div>
+          <RateCards rates={data.rates} />
+          <p className="muted">
+            As of {new Date(data.asOf).toLocaleString()} · {data.cohort}
+          </p>
         </>
       )}
+      <div className="toolbar">
+        {data && !data.demo && (
+          <form className="actions" onSubmit={filter}>
+            <label>
+              Campaigns created from (UTC)
+              <input
+                type="date"
+                value={start}
+                onChange={(event) => setStart(event.target.value)}
+              />
+            </label>
+            <label>
+              Campaigns created through (UTC)
+              <input
+                type="date"
+                value={end}
+                onChange={(event) => setEnd(event.target.value)}
+              />
+            </label>
+            <button className="secondary">Apply date filter</button>
+          </form>
+        )}
+        <button className="secondary" onClick={() => setRefresh(refresh + 1)}>
+          Refresh dashboard
+        </button>
+      </div>
     </main>
   );
 }

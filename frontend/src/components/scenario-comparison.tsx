@@ -71,23 +71,21 @@ function Inputs({
     </fieldset>
   );
 }
+function resultRows(result: Scenario["result"]) {
+  return [
+    ["Eligible unique customers", result.eligibleCustomers],
+    ["Upper-bound reachable customers", result.reachableCustomers],
+    ["Expected subscriptions", Number(result.expectedSubscriptions).toFixed(4)],
+    ["Calling cost", money(result.callingCostMinor)],
+    ["Gross value", money(result.grossValueMinor)],
+    ["Net value", money(result.netValueMinor)],
+    ["Unused budget", money(result.unusedBudgetMinor)],
+  ] as const;
+}
 function Result({ result }: { result: Scenario["result"] }) {
   return (
     <dl className="scenario-totals">
-      {(
-        [
-          ["Eligible unique customers", result.eligibleCustomers],
-          ["Upper-bound reachable customers", result.reachableCustomers],
-          [
-            "Expected subscriptions",
-            Number(result.expectedSubscriptions).toFixed(4),
-          ],
-          ["Calling cost", money(result.callingCostMinor)],
-          ["Gross value", money(result.grossValueMinor)],
-          ["Net value", money(result.netValueMinor)],
-          ["Unused budget", money(result.unusedBudgetMinor)],
-        ] as const
-      ).map(([label, value]) => (
+      {resultRows(result).map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
           <dd>{value}</dd>
@@ -114,6 +112,7 @@ export default function ScenarioComparison({
   const [loaded, setLoaded] = useState<Scenario | null>(null);
   const [registered, setRegistered] = useState(false),
     [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState(false);
   const [message, setMessage] = useState("Loading simulator…");
   const saveReceipt = useRef<{ body: string; key: string } | null>(null);
   async function loadSaved(next?: string) {
@@ -155,6 +154,7 @@ export default function ScenarioComparison({
         setCampaigns(items);
         setCampaignCursor(rows.next_cursor);
         setRegistered(user.role === "registered");
+        setDemo(user.role === "demo");
         const selected =
           items.find((item) => item.id === initialCampaign) ??
           (!initialCampaign
@@ -163,9 +163,11 @@ export default function ScenarioComparison({
         if (selected) {
           setCampaign(selected.id);
           setA(
-            scenarioInputsFromWire(
-              rows.items.find((item) => item.id === selected.id)!,
-            ),
+            user.role === "demo"
+              ? defaults
+              : scenarioInputsFromWire(
+                  rows.items.find((item) => item.id === selected.id)!,
+                ),
           );
         }
         setMessage(
@@ -188,15 +190,19 @@ export default function ScenarioComparison({
     setCampaign(id);
     setComparison(null);
     setLoaded(null);
+    setBusy(true);
     try {
       if (id) {
         const row = await api<CampaignWire>("/campaigns/" + id);
-        setA(scenarioInputsFromWire(row));
+        setA(demo ? defaults : scenarioInputsFromWire(row));
       }
     } catch (error) {
+      setCampaign("");
       setMessage(
         error instanceof Error ? error.message : "Could not load source.",
       );
+    } finally {
+      setBusy(false);
     }
   }
   async function calculate(event: FormEvent) {
@@ -280,10 +286,25 @@ export default function ScenarioComparison({
       setBusy(false);
     }
   }
+  const first = comparison?.items[0];
+  const second = comparison?.items[1];
+  const capacityLimits = [first, second].every((item) => {
+    if (!item) return false;
+    const inputs = scenarioInputsToWire(item.form);
+    const reach = item.result.reachableCustomers;
+    return (
+      reach === inputs.daily_capacity * inputs.duration_days &&
+      item.result.eligibleCustomers > reach &&
+      BigInt(inputs.budget_minor) / BigInt(inputs.cost_per_call_minor) >
+        BigInt(reach)
+    );
+  });
   return (
     <main>
       <Link href="/campaigns">Back to campaigns</Link>
-      <p className="eyebrow">Planning workspace</p>
+      <p className="eyebrow">
+        {demo ? "Synthetic demo · Unsaved comparisons" : "Planning workspace"}
+      </p>
       <h1>Scenario simulator</h1>
       <p>
         Compare two plans against the same original ranking. These are scenario
@@ -291,7 +312,7 @@ export default function ScenarioComparison({
         unchanged.
       </p>
       <p role="status">{message}</p>
-      <form onSubmit={calculate}>
+      <form onSubmit={calculate} className="panel simulator-inputs">
         <label>
           Source campaign
           <select
@@ -357,30 +378,103 @@ export default function ScenarioComparison({
             }}
           />
         </div>
-        <button className="primary" disabled={busy || !campaign}>
-          Compare scenarios
-        </button>
+        <div className="actions">
+          <button className="primary" disabled={busy || !campaign}>
+            Compare scenarios
+          </button>
+          {demo && (
+            <button
+              className="secondary"
+              type="button"
+              disabled={busy || !campaign}
+              onClick={() => {
+                setA({ ...a, capacity: "3" });
+                setB({ ...b, capacity: "3" });
+                setComparison(null);
+                setMessage(
+                  "Both plans now use three calls a day. Compare scenarios to see the new reach.",
+                );
+              }}
+            >
+              Try three calls a day
+            </button>
+          )}
+        </div>
       </form>
-      {comparison && (
-        <section aria-label="Scenario comparison">
-          <h2>Comparison · scenario estimates</h2>
-          <p>
-            Model: {comparison.modelVersion} · Source revision:{" "}
-            {comparison.rankingRevision}
-            {" · As of "}
-            {new Date(comparison.asOf).toLocaleString()}
+      {comparison && first && second && (
+        <section
+          aria-label="Scenario comparison"
+          className="panel comparison-results"
+        >
+          <div className="notice">
+            <p className="eyebrow">Scenario estimates</p>
+            <h2>
+              {first.result.reachableCustomers ===
+              second.result.reachableCustomers
+                ? "Both plans reach up to " + first.result.reachableCustomers
+                : "Plan A reaches up to " +
+                  first.result.reachableCustomers +
+                  " · Plan B up to " +
+                  second.result.reachableCustomers}
+            </h2>
+            <p>
+              {capacityLimits
+                ? "Available call slots limit both plans. Increasing the budget alone won’t add a slot."
+                : "These figures show the maximum number of unique leads you can reach with one call each. Retries can use some slots."}
+            </p>
+          </div>
+          <div
+            className="table-scroll"
+            role="region"
+            tabIndex={0}
+            aria-label="Side-by-side scenario estimates"
+          >
+            <table>
+              <caption className="sr-only">Plan A and Plan B results</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Metric</th>
+                  <th scope="col">Plan A</th>
+                  <th scope="col">Plan B</th>
+                </tr>
+              </thead>
+              <tbody>
+                {resultRows(first.result).map(([label, value], index) => (
+                  <tr
+                    key={label}
+                    className={index === 1 ? "top-rank" : undefined}
+                  >
+                    <th scope="row">{label}</th>
+                    <td>{value}</td>
+                    <td>{resultRows(second.result)[index][1]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">
+            Expected subscriptions are an average estimate from the model. A
+            campaign can finish with a different whole number.
           </p>
-          <ul>
-            {comparison.assumptions.map((text) => (
-              <li key={text}>{text}</li>
-            ))}
-          </ul>
-          <div className="card-grid">
-            {comparison.items.map((item, index) => (
-              <article className="panel" key={index}>
-                <h3>Scenario {index === 0 ? "A" : "B"}</h3>
-                <Result result={item.result} />
-                {registered && (
+          <details>
+            <summary>Inputs, model version and assumptions</summary>
+            <p>
+              Model: {comparison.modelVersion} · Source revision:{" "}
+              {comparison.rankingRevision}
+              {" · As of "}
+              {new Date(comparison.asOf).toLocaleString()}
+            </p>
+            <ul>
+              {comparison.assumptions.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </details>
+          {registered && (
+            <div className="card-grid">
+              {["A", "B"].map((label, index) => (
+                <article className="panel" key={label}>
+                  <h3>Scenario {index === 0 ? "A" : "B"}</h3>
                   <form onSubmit={(event) => void save(event, index)}>
                     <label>
                       Scenario {index === 0 ? "A" : "B"} name
@@ -395,10 +489,10 @@ export default function ScenarioComparison({
                       Save scenario {index === 0 ? "A" : "B"}
                     </button>
                   </form>
-                )}
-              </article>
-            ))}
-          </div>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       )}
       {registered && (
