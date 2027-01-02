@@ -45,11 +45,23 @@ test("demo dashboard and verified model reports are readable without creating re
   await expect(
     page.getByRole("button", { name: "Model card", exact: true }),
   ).toBeVisible();
+  const documents = page.getByRole("navigation", { name: "Model documents" });
+  const toolbar = await documents.evaluate(({ clientWidth, scrollWidth }) => ({
+    clientWidth,
+    scrollWidth,
+  }));
   expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBeTruthy();
+    toolbar.scrollWidth,
+    "Model document buttons fit their toolbar",
+  ).toBeLessThanOrEqual(toolbar.clientWidth);
+  const pageWidth = await page.evaluate(() => ({
+    viewport: innerWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(
+    pageWidth.content,
+    "Model analytics fits the viewport",
+  ).toBeLessThanOrEqual(pageWidth.viewport);
   await page.screenshot({
     path: "../.local/runtime/p10-model-zoom-200.png",
     fullPage: true,

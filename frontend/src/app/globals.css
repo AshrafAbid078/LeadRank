@@ -150,6 +150,9 @@ body {
   align-items: center;
   justify-content: center;
   text-align: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   border-radius: 0.5rem;
   padding: 0.65rem 1rem;
   font-weight: 600;
